@@ -178,7 +178,27 @@ try {
   assert.equal(await p.innerText("#aves"), "70");
   await voice("#reply", "no");
   assert.equal(records.length, 5);
+  const compra = "compare treinta pollos por ochenta mil bolívares";
+  await voice("#mic", compra);
+  assert.match(
+    await p.innerText("#body"),
+    /compraste 30 pollos y pagaste 80.000 VES en total/,
+  );
   assert.equal(await p.innerText("#aves"), "70");
+  assert.equal(await p.innerText("#gastos"), "31.500 VES");
+  await voice("#reply", "no");
+  assert.equal(records.length, 5);
+  await voice("#mic", "compare treinta apoyos por ochenta mil bolívares");
+  await voice("#reply", "sí");
+  assert.equal(await p.innerText("#aves"), "100");
+  assert.equal(await p.innerText("#gastos"), "111.500 VES");
+  await voice("#mic", "compare precios");
+  await p.click("#write");
+  assert.equal(await p.inputValue("#phrase"), "compare precios");
+  console.log(
+    "OK compra con compare y apoyos, cancelación, confirmación y corrección manual",
+  );
+  assert.equal(await p.innerText("#aves"), "100");
   console.log(
     "OK cinco turnos, respuesta tardía, confirmación, venta, consulta y cancelación",
   );

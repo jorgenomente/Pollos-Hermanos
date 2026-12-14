@@ -112,3 +112,56 @@ test("Venta con error de dictado en pollos", () => {
   assert.ok(interpretar("vendí apoyos de madera por mil", { aves: 30 }).error);
   assert.ok(interpretar("vendí 30 apoyos", { aves: 30 }).error);
 });
+
+test("Diccionario de dictado en compras, ventas, conteo y bajas", () => {
+  const t = { aves: 20 };
+  for (const s of [
+    "compare treinta pollos por ochenta mil bolívares",
+    "hoy compare 30 apoyos por 80.000 Bs",
+    "con pre treinta poyitos por ochenta mil",
+    "com pre 30 a pollos y pagué 80 mil",
+  ]) {
+    const r = interpretar(s, t);
+    assert.deepEqual(r.d, { tipo: "compra", cantidad: 30, monto: 8000000 }, s);
+  }
+  assert.deepEqual(interpretar("ven di dos poyos por cinco mil", t).d, {
+    tipo: "venta",
+    cantidad: 2,
+    monto: 500000,
+  });
+  assert.equal(interpretar("tengo treinta apoyos", t).d.cantidad, 30);
+  assert.equal(interpretar("se me murieron 2 poyos", t).d.tipo, "baja");
+  assert.equal(
+    interpretar("cuántos apoyos tengo", t).consulta,
+    "cuantos pollos tengo",
+  );
+  assert.deepEqual(
+    interpretar("compare 20 quilos de a limento por tres mil", t).d,
+    { tipo: "alimento", kg: 20, monto: 300000 },
+  );
+  assert.equal(
+    interpretar("compare 30 pollitos a dos mil cada uno", t).d.monto,
+    6000000,
+  );
+  assert.deepEqual(interpretar("compare 30 apoyos", t).pendiente, {
+    tipo: "compra",
+    cantidad: 30,
+  });
+});
+test("El diccionario conserva los límites de las cuentas", () => {
+  for (const s of [
+    "no compare 30 pollos por mil",
+    "compare precios",
+    "compare dos pollos por 100 dólares",
+    "ven di 21 apoyos por mil",
+    "compare 2 apoyos y vendí 3 pollos por 500",
+    "compare 2 pollos por 500 y 600",
+  ])
+    assert.equal(interpretar(s, { aves: 20 }).d, undefined, s);
+  for (const s of [
+    "compré 2 apoyos de madera por 500",
+    "compare una jaula para los pollos por mil",
+    "compare unos tornillos para la jaula y gasté 3500",
+  ])
+    assert.equal(interpretar(s, {}).d.tipo, "gasto", s);
+});

@@ -442,7 +442,17 @@ function processText(s) {
     movimiento.nota = s.slice(0, 120);
   if (pendiente) return pedirTotal(pendiente);
   if (error) return fallback(error, s);
-  if (d.tipo === "venta" && /\b(gane|apoyos?|poyos?)\b/.test(normal(s)))
+  if (d.tipo === "compra")
+    return confirmar(
+      d,
+      "Entendí que compraste " +
+        d.cantidad +
+        (d.cantidad === 1 ? " pollo" : " pollos") +
+        " y pagaste " +
+        money(d.monto) +
+        " en total.",
+    );
+  if (d.tipo === "venta")
     return confirmar(
       d,
       "Entendí que vendiste " +
@@ -466,7 +476,13 @@ function fallback(error, s = "") {
     error,
   );
   $("retry").onclick = () => listen();
-  $("write").onclick = () => manual();
+  $("write").onclick = () => {
+    manual();
+    if (s) {
+      $("phrase").value = s;
+      $("phrase").focus();
+    }
+  };
 }
 
 const appleMobile =

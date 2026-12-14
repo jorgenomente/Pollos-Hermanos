@@ -1,3 +1,4 @@
+import { corregirDictado } from "./diccionario.js";
 export const labels = {
   inicio: "Conteo inicial",
   compra: "Compra de pollitos",
@@ -117,7 +118,7 @@ export function normal(raw) {
     part += n;
   }
   flush();
-  return out.join(" ");
+  return corregirDictado(out.join(" "));
 }
 export function validar(d, t) {
   if (!Object.hasOwn(labels, d.tipo)) return "No entendí la operación.";
@@ -142,7 +143,10 @@ export function validar(d, t) {
 export function concepto(s) {
   const item = s
     .trim()
-    .replace(/^(?:hoy[, ]+)?(?:yo )?(?:compr[eé]|compramos|traje)\s+/i, "")
+    .replace(
+      /^(?:hoy[, ]+)?(?:yo )?(?:compr[eé]|compar[eé]|con ?pr[eé]|com pr[eé]|compramos|traje)\s+/i,
+      "",
+    )
     .replace(/^(?:hoy[, ]+)?(?:gast[eé]|pagu[eé])\s+.+?\s+(?:en|por)\s+/i, "")
     .split(
       /\s+(?:(?:y )?(?:gast[eé]|pagu[eé]|(?:me )?cost[oó]|(?:me )?costaron)|por(?: un total de)?|a)\s+/i,
@@ -242,10 +246,12 @@ export function interpretar(s, t) {
       error:
         "Solo anoto operaciones de hoy, ya pagadas. Revisa los datos a mano.",
     };
+  if (/\b(?:compare|conpre|con pre|com pre|ven di|bendi|vendy)\b/.test(a))
+    return { error: "¿Qué compraste o vendiste? Dime la cantidad y el total." };
   const venta = /\b(vendi|venta|vendimos)\b/.test(a),
     baja = /murio|murieron|muert/.test(a),
     food = /alimento|comida|concentrado|sacos?/.test(a),
-    pollo = /poll|aves/.test(a);
+    pollo = /\b(?:pollos?|pollitos?|aves?)\b/.test(a);
   if (
     [venta, baja, food].filter(Boolean).length > 1 ||
     (venta && /compre|gaste/.test(a))
@@ -276,12 +282,7 @@ export function interpretar(s, t) {
     d.cantidad = nums[0];
   } else {
     if (venta) {
-      // El dictado puede escribir "apoyos" al decir "pollos".
-      const ventaDictada =
-        /^(?:hoy )?(?:vendi|vendimos) \d+ (?:apoyos|apoyo|poyos|poyo|a pollos) (?:por|(?:y )?(?:gane|recibi|cobre)) \d+(?:\.\d+)?(?: en total)?$/.test(
-          a,
-        );
-      if (!pollo && !ventaDictada) return { error };
+      if (!pollo) return { error };
       d.cantidad = nums.shift();
     }
     const kg = a.match(/(\d+(?:\.\d+)?) (?:kilos?|kg|kilogramos?)\b/);
