@@ -343,3 +343,98 @@ dialog p {
     padding: 20px;
   }
 }
+[hidden] {
+  display: none !important;
+}
+#loading {
+  text-align: center;
+  margin: 15vh auto;
+}
+#access {
+  display: block;
+  max-width: 440px;
+  margin: clamp(12px, 5vh, 58px) auto 0;
+  background: white;
+  border-radius: 30px;
+  overflow: hidden;
+  border: 1px solid #d5ded4;
+  box-shadow: 0 12px 40px #163e330c;
+}
+#access .campo {
+  height: clamp(100px, 19vh, 160px);
+  border-radius: 0;
+}
+#access .campo img {
+  right: 50%;
+  transform: translateX(50%);
+  height: 90%;
+  bottom: 2%;
+}
+.access-body {
+  padding: clamp(16px, 5vw, 30px);
+}
+#access h1 {
+  text-align: center;
+  font-size: clamp(27px, 8vw, 36px);
+}
+#guide,
+#feedback {
+  font-size: 17px;
+  text-align: center;
+  color: #425e50;
+}
+#feedback {
+  color: #843712;
+}
+#feedback:empty {
+  margin: 0;
+}
+#login label {
+  display: block;
+  font-size: 18px;
+  margin: 12px 0;
+}
+#login input {
+  margin-top: 5px;
+  padding: 10px 14px;
+  font-weight: 650;
+}
+#login button {
+  margin-top: 12px;
+}
+#ledger header {
+  padding-bottom: 6px;
+}
+#status {
+  width: auto;
+  font-size: 16px;
+  padding: 5px 12px;
+  min-height: 44px;
+  margin: 0 0 12px;
+  background: #ffefbe;
+  color: #774700;
+  gap: 7px;
+}
+#status svg {
+  width: 21px;
+  height: 21px;
+}
+#status[data-state="Sincronizado"] {
+  background: #dff4e5;
+  color: #145533;
+}
+#status[data-state="Sin conexión"] {
+  background: #ffe1d6;
+  color: #8d3217;
+}
+@media (max-height: 700px) {
+  #access {
+    margin-top: 6px;
+  }
+  #access .campo {
+    height: 82px;
+  }
+  .access-body {
+    padding: 14px;
+  }
+}

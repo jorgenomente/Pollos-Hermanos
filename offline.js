@@ -15,7 +15,7 @@ writeFileSync(
   `
 const cacheName="ph-${hash.digest("hex").slice(0, 16)}"
 const files=${JSON.stringify(files)}
-self.oninstall=e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(files)))
+self.oninstall=e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(files)).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil(caches.keys().then(names=>Promise.all(names.filter(k=>k.startsWith('ph-')&&k!==cacheName).map(k=>caches.delete(k)))).then(()=>clients.claim()))
 self.onfetch=e=>{
  const url=new URL(e.request.url)

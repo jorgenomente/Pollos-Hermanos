@@ -5,11 +5,14 @@ export const db = createClient(
 );
 export let user = null,
   rows = [],
-  status = "Solo en este dispositivo";
+  status = "Sincronizando…";
 let syncing = false,
   pending = false,
   lastCount = -1;
-const key = () => "libro1:" + (user?.id || "local");
+function key() {
+  if (!user) throw Error("Falta iniciar sesión");
+  return "libro1:" + user.id;
+}
 const read = () => JSON.parse(localStorage.getItem(key()) || "[]");
 function merge(items) {
   const map = new Map([...read(), ...items].map((r) => [r.id, r]));
@@ -23,20 +26,42 @@ export function save(datos) {
 }
 export async function start(render) {
   user = (await db.auth.getSession()).data.session?.user;
+  db.auth.onAuthStateChange((event, session) => {
+    if (
+      event === "INITIAL_SESSION" ||
+      (session?.user.id ?? null) === (user?.id ?? null)
+    )
+      return;
+    user = null;
+    rows = [];
+    render();
+    location.reload();
+  });
+  if (!user) {
+    render();
+    return;
+  }
+  const owner = user.id;
   rows = read();
-  if (user) status = "Sincronizando…";
   render();
   window.addEventListener("storage", (e) => {
-    if (e.key === key()) {
+    if (user && e.key === key()) {
       rows = read();
+      status = "Pendiente de sincronizar";
       render();
+      void sync();
     }
   });
-  db.auth.onAuthStateChange((_, session) => {
-    if ((session?.user.id || null) !== (user?.id || null)) location.reload();
+  window.addEventListener("offline", () => {
+    status = "Sin conexión";
+    render();
   });
   async function sync(checkOnly = false) {
-    if (!user || document.hidden) return;
+    if (!user || document.hidden || !navigator.onLine) return;
+    if (status === "Sin conexión") {
+      status = "Sincronizando…";
+      render();
+    }
     if (syncing) {
       if (checkOnly !== true) pending = true;
       return;
@@ -49,7 +74,7 @@ export async function start(render) {
       if (
         checkOnly === true &&
         rows.length === lastCount &&
-        status === "Cuentas sincronizadas"
+        status === "Sincronizado"
       ) {
         const { count, error } = await db
           .from("movimientos")
@@ -62,6 +87,7 @@ export async function start(render) {
         const { data, error } = await db
           .from("movimientos")
           .select("fecha,id,datos")
+          .eq("usuario", owner)
           .order("id")
           .range(i, i + 499);
         if (error) throw error;
@@ -69,6 +95,7 @@ export async function start(render) {
         if (data.length < 500) break;
       }
       const ids = new Set(remote.map((r) => r.id));
+      if (user?.id !== owner) return;
       merge(remote);
       const missing = rows.filter((r) => !ids.has(r.id));
       if (missing.length) {
@@ -81,10 +108,10 @@ export async function start(render) {
       }
       lastCount = ids.size;
       status = rows.every((r) => ids.has(r.id))
-        ? "Cuentas sincronizadas"
+        ? "Sincronizado"
         : "Pendiente de sincronizar";
     } catch {
-      status = "Sin sincronizar · Revisar conexión";
+      status = navigator.onLine ? "Pendiente de sincronizar" : "Sin conexión";
     } finally {
       syncing = false;
       if (previousStatus !== status || previousRows !== rows) render();
@@ -105,5 +132,7 @@ export async function start(render) {
 }
 export function importLocal() {
   merge(JSON.parse(localStorage.getItem("libro1:local") || "[]"));
+  status = "Pendiente de sincronizar";
+  localStorage.setItem("libro1:importado", user.id);
   window.dispatchEvent(new Event("saved"));
 }

@@ -12,7 +12,7 @@ import {
   X,
   Check,
   Cloud,
-  Smartphone,
+  WifiOff,
   Undo2,
 } from "lucide";
 import { fmt, normal, labels, total, interpretar, validar } from "./libro";
@@ -29,7 +29,7 @@ const icons = {
   X,
   Check,
   Cloud,
-  Smartphone,
+  WifiOff,
   Undo2,
 };
 const html = (s) =>
@@ -67,11 +67,24 @@ const date = (r) =>
     timeStyle: "short",
   });
 function render() {
+  $("loading").hidden = true;
+  $("access").hidden = !!user;
+  $("ledger").hidden = !user;
+  if (!user) {
+    close();
+    $("history").replaceChildren();
+    return;
+  }
+
   t = total(rows);
   $("aves").textContent = fmt(t.aves);
   for (let k of ["ventas", "gastos"]) $(k).textContent = money(t[k]);
   $("net").textContent = money(t.ventas - t.gastos);
-  $("status").innerHTML = html((user ? "@Cloud " : "@Smartphone ") + status);
+  const state = navigator.onLine ? status : "Sin conexión";
+  $("status").dataset.state = state;
+  $("status").innerHTML = html(
+    (state === "Sin conexión" ? "@WifiOff " : "@Cloud ") + state,
+  );
   $("history").innerHTML = t.list.length
     ? t.list
         .slice(0, more ? undefined : 4)
@@ -442,17 +455,20 @@ $("help").onclick = () => {
   $("try").onclick = () => listen();
 };
 $("settings").onclick = $("status").onclick = () => {
+  const legacy =
+    !localStorage.getItem("libro1:importado") &&
+    JSON.parse(localStorage.getItem("libro1:local") || "[]").length;
   show(
-    "Mis datos",
+    "Mi cuenta",
     "<p>" +
-      esc(status) +
+      esc(user.email) +
+      "</p><p>" +
+      esc($("status").textContent) +
       "</p>" +
-      (user
-        ? "<p>" +
-          esc(user.email) +
-          '</p><button id="import">Copiar notas locales a mi cuenta</button><button id="logout">Salir de mi cuenta</button>'
-        : '<small>Sin cuenta, si borras los datos del navegador pierdes tus notas. Usa la misma cuenta en tus dispositivos. Al entrar verás el libro de la cuenta y podrás copiar las notas locales.</small><form id="login"><label>Correo<input id="email" type="email" required></label><label>Contraseña<input id="pass" type="password" minlength="8" required></label><button class="yes">Entrar</button><button value="new">Crear cuenta</button></form>') +
-      '<p role="status" id="feedback"></p><button id="download">Descargar respaldo</button>',
+      (legacy
+        ? '<button id="import">Copiar notas anteriores a esta cuenta</button>'
+        : "") +
+      '<button id="download">Descargar respaldo</button><button id="logout">Cerrar sesión</button><p id="exitMsg" role="status"></p>',
   );
   $("download").onclick = () => {
     const a = document.createElement("a");
@@ -465,14 +481,24 @@ $("settings").onclick = $("status").onclick = () => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
-  if (user) {
-    $("logout").onclick = () => db.auth.signOut({ scope: "local" });
+  $("logout").onclick = async () => {
+    if (!navigator.onLine || status !== "Sincronizado") {
+      $("exitMsg").textContent =
+        "Conéctate y espera a que se sincronicen tus notas antes de salir.";
+      return;
+    }
+    const { error } = await db.auth.signOut({ scope: "local" });
+    if (error)
+      $("exitMsg").textContent =
+        "No se pudo cerrar la sesión. Prueba otra vez.";
+  };
+  if (legacy)
     $("import").onclick = () => {
       if (
         confirm(
-          "¿Agregar las anotaciones locales de este navegador al libro de " +
+          "¿Copiar las notas anteriores de este teléfono a " +
             user.email +
-            "?",
+            "? Comprueba que sea la cuenta correcta.",
         )
       ) {
         importLocal();
@@ -480,19 +506,54 @@ $("settings").onclick = $("status").onclick = () => {
         close();
       }
     };
-  } else
-    $("login").onsubmit = async (e) => {
-      e.preventDefault();
-      const newUser = e.submitter?.value === "new";
-      const feedback = $("feedback");
-      feedback.textContent = "Conectando…";
-      const { error } = await db.auth[
-        newUser ? "signUp" : "signInWithPassword"
-      ]({ email: $("email").value, password: $("pass").value });
-      feedback.textContent = error
-        ? "No se pudo acceder. Revisa conexión, correo, contraseña y confirmación."
-        : "Confirma tu correo y vuelve aquí para entrar.";
-    };
+};
+let signup = false;
+function mode(create) {
+  signup = create;
+  $("guide").textContent = create
+    ? "Crea un libro nuevo. Para compartir el de tu familia, inicia sesión con la misma cuenta."
+    : "Entra una vez y tu cuenta quedará abierta en este dispositivo.";
+  $("pass").autocomplete = create ? "new-password" : "current-password";
+  $("pass").minLength = create ? 8 : 1;
+  $("pass").placeholder = create ? "Mínimo 8 caracteres" : "";
+  $("enter").textContent = create ? "Crear cuenta" : "Iniciar sesión";
+  $("toggle").textContent = create ? "Ya tengo cuenta" : "Crear cuenta";
+  $("feedback").textContent = "";
+}
+$("toggle").onclick = () => mode(!signup);
+$("login").onsubmit = async (e) => {
+  e.preventDefault();
+  const feedback = $("feedback");
+  if (!navigator.onLine) {
+    feedback.textContent = "Necesitas internet para entrar por primera vez.";
+    return;
+  }
+  $("enter").disabled = $("toggle").disabled = true;
+  feedback.textContent = "Conectando…";
+  try {
+    const { data, error } = await db.auth[
+      signup ? "signUp" : "signInWithPassword"
+    ]({ email: $("email").value.trim(), password: $("pass").value });
+    if (error) {
+      feedback.textContent =
+        error.code === "email_not_confirmed"
+          ? "Confirma tu correo antes de entrar."
+          : error.status === 429
+            ? "Espera unos minutos y vuelve a intentar."
+            : signup
+              ? "No se pudo crear la cuenta. Revisa el correo y la contraseña."
+              : "No se pudo entrar. Revisa tu correo, contraseña y conexión.";
+    } else if (!data.session) {
+      mode(false);
+      $("pass").value = "";
+      feedback.textContent =
+        "Revisa tu correo para confirmar la cuenta. Después vuelve aquí e inicia sesión.";
+    }
+  } catch {
+    feedback.textContent = "No se pudo conectar. Prueba otra vez.";
+  } finally {
+    $("enter").disabled = $("toggle").disabled = false;
+  }
 };
 start(render).catch(() =>
   message("No hay acceso al libro", "Revisa el almacenamiento del navegador."),

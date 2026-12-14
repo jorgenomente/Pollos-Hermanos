@@ -14,13 +14,15 @@ Abrir en el navegador del teléfono, esperar a que cargue y añadir a inicio. Us
 
 ## Datos
 
-Sin sesión, las notas están únicamente en el almacenamiento local del navegador. No borrar los datos. Descargar el JSON periódicamente en Ajustes. No hay restauración desde la interfaz.
+Al abrir por primera vez, crear cuenta por correo, confirmar y entrar con internet. La sesión persiste en el navegador o PWA. Instalar primero y entrar desde el icono. La app mantiene una copia por usuario para trabajar sin conexión con una sesión vigente. Usar dispositivos de confianza. Cerrar sesión no borra el almacenamiento local. Descargar el JSON periódicamente en Ajustes. No hay restauración desde la interfaz.
 
-Para sincronizar, crear cuenta por correo, confirmar y entrar en Ajustes. Si ya se anotaron movimientos sin sesión, usar «Copiar notas locales a mi cuenta» en ese mismo dispositivo una vez. El libro sin sesión permanece separado. Para consultar desde otro dispositivo, entrar en la misma cuenta privada. Usar dispositivos de confianza. Un único operador debe anotar para evitar conflictos de inventario al trabajar sin conexión. Las notas locales pendientes se envían al reconectar, volver al primer plano o cada 15 segundos con la app visible. Verificar que diga «Cuentas sincronizadas» antes de salir.
+Cada usuario de Supabase tiene un libro separado. Para consultar el mismo libro en dos dispositivos, usar la misma cuenta en ambos. Ambos pueden modificarlo. Un único operador debe anotar para evitar conflictos de inventario al trabajar sin conexión. Si hay notas de la versión sin sesión, comprobar la cuenta y usar «Copiar notas anteriores a esta cuenta» en ese dispositivo. No se copian automáticamente.
+
+El estado bajo el título muestra si hay conexión y si se guardaron los movimientos en Supabase. Las notas pendientes se envían al reconectar, volver al primer plano o cada 15 segundos con la app visible. Esperar a que diga «Sincronizado» antes de cerrar sesión.
 
 ## Desarrollo
 
-Node 22.12+ y npm. Ejecutar `npm ci`, `npm run dev`, `npm test` y `npm run build`. Para la prueba móvil con Chrome local, ejecutar `npx vite preview --port 4186` y en otra terminal `node tests/mobile.js`. La voz se simula en esa prueba.
+Node 22.12+ y npm. Ejecutar `npm ci`, `npm run dev`, `npm test` y `npm run build`. Las pruebas de navegador escriben movimientos ficticios en Supabase. Usar exclusivamente cuentas temporales confirmadas con dominio example.invalid. Ejecutar `npx vite preview --port 4187` y configurar QA_EMAIL y QA_PASS para la primera cuenta y QA_SECOND y QA_OTHER_PASS para la segunda (vacía). Ejecutar `node tests/mobile.js http://127.0.0.1:4187` para voz simulada y `node tests/sync.js` para dos perfiles y cambio de cuenta. Si se repite la segunda prueba, indicar el conteo anterior en QA_SECOND_COUNT.
 
 El SQL de supabase/migrations ya se aplicó en el panel del proyecto original. No repetirlo allí. Para un proyecto nuevo aplicar el SQL, ajustar la URL y la clave publicable en storage.js y el dominio permitido en vercel.json. Configurar la URL del sitio de Auth. Nunca incluir claves privadas. Las políticas limitan lectura e inserción al usuario autenticado propietario. El libro añade movimientos con UUID, incluidos los de anulación.
 
