@@ -13,10 +13,21 @@ const files = [
 const hash = createHash("sha256");
 for (let file of files)
   hash.update(readFileSync("dist" + (file === "/" ? "/index.html" : file)));
+const build = hash.digest("hex").slice(0, 16);
+const version =
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || build.slice(0, 7);
+writeFileSync("dist/version.json", JSON.stringify({ version }));
+writeFileSync(
+  "dist/index.html",
+  readFileSync("dist/index.html", "utf8").replace(
+    "</head>",
+    `<meta name="app-version" content="${version}"></head>`,
+  ),
+);
 writeFileSync(
   "dist/sw.js",
   `
-const cacheName="ph-${hash.digest("hex").slice(0, 16)}"
+const cacheName="ph-${build}-${version}"
 const files=${JSON.stringify(files)}
 self.oninstall=e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(files)).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil(caches.keys().then(names=>Promise.all(names.filter(k=>k.startsWith('ph-')&&k!==cacheName).map(k=>caches.delete(k)))).then(()=>clients.claim()))

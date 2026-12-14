@@ -808,6 +808,47 @@ $("help").onclick = () => {
   );
   $("try").onclick = () => listen();
 };
+const version =
+  document.querySelector('meta[name="app-version"]')?.content || "local";
+async function actualizar() {
+  const boton = $("update");
+  const aviso = $("updateMsg");
+  if (!navigator.onLine) {
+    aviso.textContent = "Conéctate a internet para actualizar.";
+    return;
+  }
+  boton.disabled = true;
+  aviso.textContent = "Buscando actualizaciones…";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch("/version.json?t=" + Date.now(), {
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!res.ok) throw Error();
+    const { version: nueva } = await res.json();
+    if (!/^[a-f0-9]{7}$/.test(nueva)) throw Error();
+    if (!modal.open || !boton.isConnected) return;
+    navigator.serviceWorker
+      ?.getRegistration()
+      .then((reg) => reg?.update())
+      .catch(() => {});
+    if (nueva === version) {
+      aviso.textContent = "Ya tienes la última versión.";
+      return;
+    }
+    aviso.textContent = "Actualizando la aplicación…";
+    location.replace("/index.html?version=" + nueva);
+  } catch {
+    aviso.textContent =
+      "No pude revisar la versión. Comprueba tu conexión e inténtalo otra vez.";
+  } finally {
+    clearTimeout(timer);
+    boton.disabled = false;
+  }
+}
+
 $("settings").onclick = $("status").onclick = () => {
   const legacy =
     !localStorage.getItem("libro1:importado") &&
@@ -819,11 +860,15 @@ $("settings").onclick = $("status").onclick = () => {
       "</p><p>" +
       esc($("status").textContent) +
       "</p>" +
+      '<button id="update">Actualizar aplicación</button><small id="updateMsg" role="status">Versión ' +
+      esc(version) +
+      "</small>" +
       (legacy
         ? '<button id="import">Copiar notas anteriores a esta cuenta</button>'
         : "") +
       '<button id="mode"></button><button id="download">Descargar respaldo</button><button id="logout">Cerrar sesión</button><p id="exitMsg" role="status"></p>',
   );
+  $("update").onclick = actualizar;
   const enabled = localStorage.getItem("voz-local") === "si";
   $("mode").textContent = enabled
     ? "Usar voz del navegador"
