@@ -442,6 +442,17 @@ function processText(s) {
     movimiento.nota = s.slice(0, 120);
   if (pendiente) return pedirTotal(pendiente);
   if (error) return fallback(error, s);
+  if (d.tipo === "venta" && /\b(gane|apoyos?|poyos?)\b/.test(normal(s)))
+    return confirmar(
+      d,
+      "Entendí que vendiste " +
+        d.cantidad +
+        (d.cantidad === 1 ? " pollo" : " pollos") +
+        (d.kg ? " de " + fmt(d.kg) + " kilos en total" : "") +
+        " y recibiste " +
+        money(d.monto) +
+        " en total por la venta.",
+    );
   confirmar(d);
 }
 function fallback(error, s = "") {

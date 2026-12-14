@@ -276,7 +276,12 @@ export function interpretar(s, t) {
     d.cantidad = nums[0];
   } else {
     if (venta) {
-      if (!pollo) return { error };
+      // El dictado puede escribir "apoyos" al decir "pollos".
+      const ventaDictada =
+        /^(?:hoy )?(?:vendi|vendimos) \d+ (?:apoyos|apoyo|poyos|poyo|a pollos) (?:por|(?:y )?(?:gane|recibi|cobre)) \d+(?:\.\d+)?(?: en total)?$/.test(
+          a,
+        );
+      if (!pollo && !ventaDictada) return { error };
       d.cantidad = nums.shift();
     }
     const kg = a.match(/(\d+(?:\.\d+)?) (?:kilos?|kg|kilogramos?)\b/);

@@ -32,6 +32,23 @@ self.onfetch=e=>{
    }))
    return
  }
+ // Busca la versión actual al abrir, sin recargar una anotación en curso.
+ if(url.origin===location.origin && e.request.mode==='navigate' && e.request.method==='GET' && (url.pathname==='/'||url.pathname==='/index.html')){
+   e.respondWith((async()=>{
+     const controller=new AbortController()
+     const timer=setTimeout(()=>controller.abort(),5000)
+     try{
+       const res=await fetch(e.request,{cache:'no-cache',signal:controller.signal})
+       if(res.ok)return res
+       return (await caches.match('/',{cacheName}))||res
+     }catch(err){
+       const cached=await caches.match('/',{cacheName})
+       if(cached)return cached
+       throw err
+     }finally{clearTimeout(timer)}
+   })())
+   return
+ }
  if(e.request.method!=='GET'||url.origin!==location.origin||!files.includes(url.pathname))return
  e.respondWith(caches.open(cacheName).then(c=>c.match(url.pathname)).then(hit=>hit||fetch(e.request)))
 }

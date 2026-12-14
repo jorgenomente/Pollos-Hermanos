@@ -100,3 +100,15 @@ test("No usa cantidades como dinero ni modifica el conteo sin precio", () => {
   ])
     assert.ok(interpretar(frase, {}).error);
 });
+
+test("Venta con error de dictado en pollos", () => {
+  const frase = "hoy vendí treinta apoyos y gane doscientos mil bolívares";
+  assert.deepEqual(interpretar(frase, { aves: 30 }).d, {
+    tipo: "venta",
+    cantidad: 30,
+    monto: 20000000,
+  });
+  assert.ok(interpretar(frase, { aves: 29 }).error);
+  assert.ok(interpretar("vendí apoyos de madera por mil", { aves: 30 }).error);
+  assert.ok(interpretar("vendí 30 apoyos", { aves: 30 }).error);
+});

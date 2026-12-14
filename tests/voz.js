@@ -170,7 +170,15 @@ try {
   await voice("#reply", "sí");
   assert.equal(await p.innerText("#aves"), "70");
   assert.equal(await p.innerText("#gastos"), "31.500 VES");
+  await voice(
+    "#mic",
+    "hoy vendí treinta apoyos y gane doscientos mil bolívares",
+  );
+  assert.match(await p.innerText("#body"), /30 pollos y recibiste 200.000 VES/);
+  assert.equal(await p.innerText("#aves"), "70");
+  await voice("#reply", "no");
   assert.equal(records.length, 5);
+  assert.equal(await p.innerText("#aves"), "70");
   console.log(
     "OK cinco turnos, respuesta tardía, confirmación, venta, consulta y cancelación",
   );
