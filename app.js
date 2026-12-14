@@ -49,7 +49,7 @@ const modal = document.querySelector("dialog");
 let t,
   rec,
   more = false;
-const money = (n) => fmt(n / 100);
+const money = (n) => fmt(n / 100) + " VES";
 const describe = (d) =>
   [
     labels[d.tipo],
@@ -119,7 +119,19 @@ function stop() {
 function say(s) {
   if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(s);
+  const u = new SpeechSynthesisUtterance(
+    s.replace(/([0-9.]+)(?:,(\d{1,2}))? VES/g, (_, entero, decimal) => {
+      const n = entero.replaceAll(".", "");
+      const cents = Number((decimal || "").padEnd(2, "0"));
+      return (
+        n +
+        (n === "1" ? " bolívar" : " bolívares") +
+        (cents
+          ? " con " + cents + (cents === 1 ? " céntimo" : " céntimos")
+          : "")
+      );
+    }),
+  );
   u.lang = "es-VE";
   u.rate = 0.9;
   speechSynthesis.speak(u);
@@ -390,7 +402,7 @@ function manual(tipo = t.comprados ? "venta" : "inicio") {
       (!["inicio", "baja"].includes(tipo)
         ? field(
             "monto",
-            tipo === "venta" ? "Total cobrado" : "Total pagado",
+            tipo === "venta" ? "Total cobrado (VES)" : "Total pagado (VES)",
             0.01,
           )
         : "") +
@@ -424,7 +436,7 @@ $("help").onclick = () => {
     "Cómo anotar",
     "<p>" +
       msg +
-      '</p><p class="hint">Tengo 30 pollos.<br>Compré 20 pollitos por 20 mil.<br>Gasté 8 mil en comida.<br>Vendí 3 pollos por 30 mil.<br>Se murieron dos pollos.<br>¿Cuántos pollos tengo?<br>Deshaz lo último.</p><small>Usa una sola moneda y montos ya pagados. El navegador puede enviar la voz a su servicio de dictado. No guardamos el audio.</small><button id="try" class="yes">@Mic Hablar</button>',
+      '</p><p class="hint">Tengo 30 pollos.<br>Compré 20 pollitos por 20 mil.<br>Gasté 8 mil en comida.<br>Vendí 3 pollos por 30 mil.<br>Se murieron dos pollos.<br>¿Cuántos pollos tengo?<br>Deshaz lo último.</p><small>Anota montos ya pagados en bolívares (VES). El navegador puede enviar la voz a su servicio de dictado. No guardamos el audio.</small><button id="try" class="yes">@Mic Hablar</button>',
     msg,
   );
   $("try").onclick = () => listen();
@@ -446,7 +458,9 @@ $("settings").onclick = $("status").onclick = () => {
     const a = document.createElement("a");
     a.download = "mis-pollos.json";
     a.href = URL.createObjectURL(
-      new Blob([JSON.stringify(rows)], { type: "application/json" }),
+      new Blob([JSON.stringify({ moneda: "VES", movimientos: rows })], {
+        type: "application/json",
+      }),
     );
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);

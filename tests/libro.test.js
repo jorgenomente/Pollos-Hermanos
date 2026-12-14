@@ -49,3 +49,14 @@ test("conteo y anulación", () => {
   assert.equal(t.ventas - t.gastos, -2800000);
   assert.equal(total([...rows, { datos: { anula: "1" } }]).aves, 18);
 });
+test("bolívares por unidad y decimales", () => {
+  assert.equal(
+    interpretar("compré 2 pollitos a 12,5 bolívares", {}).d.monto,
+    2500,
+  );
+  assert.equal(
+    interpretar("Gasté 2.500,75 VES en alimento", {}).d.monto,
+    250075,
+  );
+  assert.ok(interpretar("gasté 20 dólares en alimento", {}).error);
+});

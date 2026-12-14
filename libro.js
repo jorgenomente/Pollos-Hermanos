@@ -76,6 +76,7 @@ export function normal(raw) {
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/(\d)[., ](?=\d{3}\b)/g, "$1")
       .replace(/(\d),(\d)/g, "$1.$2")
+      .replace(/\b(bolivares?|bolivar|ves|bs)\b/g, " ")
       .replace(/(\d)kg/g, "$1 kg")
       .replace(/\bcada (uno|una)\b/g, "cada")
       .match(/\d+(?:\.\d+)?|[a-z]+/g) || [];
@@ -139,6 +140,13 @@ export function validar(d, t) {
 export function interpretar(s, t) {
   const a = normal(s),
     error = "No lo entendí. Di una sola operación con la cantidad y el total.";
+  if (
+    /\b(dolares|dolar|usd|euros?|pesos?|centimos?)\b/.test(a) ||
+    /[$€]/.test(s)
+  )
+    return {
+      error: "Anota solo en bolívares. Para céntimos, escribe el monto a mano.",
+    };
   if (/^(deshaz|deshacer|borra|quita|anula)\b.*ultimo/.test(a))
     return { undo: true };
   if (

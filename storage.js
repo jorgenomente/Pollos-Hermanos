@@ -6,7 +6,9 @@ export const db = createClient(
 export let user = null,
   rows = [],
   status = "Solo en este dispositivo";
-let syncing = false;
+let syncing = false,
+  pending = false,
+  lastCount = -1;
 const key = () => "libro1:" + (user?.id || "local");
 const read = () => JSON.parse(localStorage.getItem(key()) || "[]");
 function merge(items) {
@@ -33,10 +35,28 @@ export async function start(render) {
   db.auth.onAuthStateChange((_, session) => {
     if ((session?.user.id || null) !== (user?.id || null)) location.reload();
   });
-  async function sync() {
-    if (!user || syncing || document.hidden) return;
+  async function sync(checkOnly = false) {
+    if (!user || document.hidden) return;
+    if (syncing) {
+      if (checkOnly !== true) pending = true;
+      return;
+    }
+
+    const previousStatus = status,
+      previousRows = rows;
     syncing = true;
     try {
+      if (
+        checkOnly === true &&
+        rows.length === lastCount &&
+        status === "Cuentas sincronizadas"
+      ) {
+        const { count, error } = await db
+          .from("movimientos")
+          .select("id", { count: "exact", head: true });
+        if (error) throw error;
+        if (count === lastCount) return;
+      }
       const remote = [];
       for (let i = 0; ; i += 500) {
         const { data, error } = await db
@@ -59,6 +79,7 @@ export async function start(render) {
         if (error) throw error;
         missing.forEach((r) => ids.add(r.id));
       }
+      lastCount = ids.size;
       status = rows.every((r) => ids.has(r.id))
         ? "Cuentas sincronizadas"
         : "Pendiente de sincronizar";
@@ -66,13 +87,20 @@ export async function start(render) {
       status = "Sin sincronizar · Revisar conexión";
     } finally {
       syncing = false;
-      render();
+      if (previousStatus !== status || previousRows !== rows) render();
+      if (pending) {
+        pending = false;
+        void sync();
+      }
     }
   }
   window.addEventListener("online", sync);
   window.addEventListener("focus", sync);
   window.addEventListener("saved", sync);
-  setInterval(sync, 120000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void sync();
+  });
+  setInterval(() => sync(true), 15000);
   sync();
 }
 export function importLocal() {

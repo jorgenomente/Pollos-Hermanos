@@ -12,7 +12,9 @@ try {
       }
       abort() {}
     };
-    window.speechSynthesis.speak = () => {};
+    window.speechSynthesis.speak = (u) => {
+      window.said = u.text;
+    };
   });
   await page.goto(process.argv[2] || "http://127.0.0.1:4186");
   await page.waitForSelector("#first");
@@ -20,11 +22,14 @@ try {
   async function voz(frase, action = "yes") {
     await page.evaluate((f) => (window.frase = f), frase);
     await page.click("#mic");
+    if (action === "cancel")
+      assert.match(await page.evaluate(() => window.said), /20000 bolívares/);
     await page.click("#" + action);
   }
   await voz("compré 20 pollitos por veinte mil", "cancel");
   assert.equal(await page.innerText("#aves"), "0");
   await voz("compré 20 pollitos por veinte mil");
+  assert.match(await page.innerText("#gastos"), /20\.000 VES/);
   await voz("se murieron dos");
   await voz("vendí 3 pollos de quince kilos por 30 mil");
   await page.reload();
