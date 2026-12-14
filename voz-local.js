@@ -33,8 +33,9 @@ export function preparar() {
 }
 
 // El audio se entrega al reconocedor en el dispositivo, sin archivos de grabación.
-export function capturar(model, { estado, nivel, texto, terminado, error }) {
-  let stream,
+export function capturar(loading, { estado, nivel, texto, terminado, error }) {
+  let model,
+    stream,
     ctx,
     node,
     recognizer,
@@ -158,6 +159,9 @@ export function capturar(model, { estado, nivel, texto, terminado, error }) {
         ctx.audioWorklet.addModule("/voz-pcm.js"),
       ]);
       if (closed) return;
+      model = await loading.catch(() => null);
+      if (closed) return;
+      if (!model) return fail("model");
       recognizer = new model.KaldiRecognizer(ctx.sampleRate);
       recognizer.on("result", result);
       recognizer.on("partialresult", result);
@@ -172,6 +176,7 @@ export function capturar(model, { estado, nivel, texto, terminado, error }) {
       fail(e.name === "NotAllowedError" ? "not-allowed" : "audio-capture");
     }
   }
+  loading.catch(() => {});
   start();
   return { abort: cancel, finish };
 }

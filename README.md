@@ -33,7 +33,7 @@ El SQL de supabase/migrations ya se aplicó en el panel del proyecto original. N
 
 ## Voz en el teléfono
 
-En iPhone o iPad, elegir «Preparar voz en el teléfono» al responder por primera vez. También se puede cambiar desde Mi cuenta. La elección se guarda en ese navegador. La barra mide el nivel del audio, sin enviar las grabaciones al servidor. El micrófono se detiene después de una pausa o al tocar Terminé. El modelo se descarga al activar esta opción y puede descargarse otra vez si el sistema elimina la caché.
+En iPhone, iPad y navegadores sin dictado integrado, elegir «Preparar voz» o «Seguir sin descargar» al abrir por primera vez, antes de iniciar sesión. En las aperturas posteriores se carga la opción guardada sin interrumpir las preguntas. También se puede cambiar desde Mi cuenta. La elección se guarda en ese navegador. La barra mide el nivel del audio, sin enviar las grabaciones al servidor. El micrófono se detiene después de una pausa o al tocar Terminé. El modelo se descarga al activar esta opción y puede descargarse otra vez si el sistema elimina la caché.
 
 Usa [Vosk Browser](https://github.com/ccoreilly/vosk-browser) 0.0.8 y [vosk-model-small-es-0.42](https://alphacephei.com/vosk/models) de AC Technologies LLC bajo [Apache 2.0](public/LICENSE-vosk.txt). Se reempaquetó el directorio original como model/ en public/es-042.tar.gz sin cambiar los pesos. SHA-256 del ZIP original 09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f. El empaquetado de Vite separa el worker de Vosk para limitar a ese archivo los permisos necesarios para ejecutar WebAssembly.
 

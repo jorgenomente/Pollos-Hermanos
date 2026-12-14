@@ -398,14 +398,14 @@ function fallback(error, s = "") {
   $("retry").onclick = () => listen();
   $("write").onclick = () => manual();
 }
-let localModel;
+
 const appleMobile =
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let recognitionLanguage = "es-VE";
 function listen(callback = processText, back, prompt) {
   const preference = localStorage.getItem("voz-local");
-  let localMode = preference === "si";
+  const localMode = preference === "si";
   const Voice = window.SpeechRecognition || window.webkitSpeechRecognition;
   const question =
     prompt ||
@@ -478,51 +478,9 @@ function listen(callback = processText, back, prompt) {
       if (answer) callback(answer);
     };
     $("retry").onclick = retry;
-    const other = document.createElement("button");
-    other.textContent = localMode
-      ? "Usar voz del navegador"
-      : "Usar voz en el teléfono (40 MB)";
-    other.onclick = localMode
-      ? () => {
-          localStorage.setItem("voz-local", "no");
-          retry();
-        }
-      : useLocal;
-    $("retry").after(other);
     $("cancel").onclick = cancel;
   }
-  function useLocal() {
-    localStorage.setItem("voz-local", "si");
-    localMode = true;
-    local();
-  }
   function local() {
-    if (!localModel) {
-      show(
-        "Preparando la voz",
-        '<p>El reconocimiento en español se prepara en este dispositivo. La primera descarga es de unos 40 MB.</p><progress aria-label="Preparando la voz"></progress><button id="cancel">Volver</button>',
-      );
-      const pending = $("cancel");
-      pending.onclick = cancel;
-      preparar()
-        .then((model) => {
-          localModel = model;
-          if (!modal.open || $("cancel") !== pending) return;
-          show(
-            "Voz lista",
-            "<p>" +
-              esc(question) +
-              '</p><button id="speakNow" class="yellow">@Mic Responder</button><button id="cancel">Volver</button>',
-            question,
-          );
-          $("speakNow").onclick = local;
-          $("cancel").onclick = cancel;
-        })
-        .catch(() => {
-          if (modal.open && $("cancel") === pending) recover("model");
-        });
-      return;
-    }
     show(
       "Abriendo el micrófono…",
       "<p>" +
@@ -530,7 +488,7 @@ function listen(callback = processText, back, prompt) {
         '</p><meter id="level" min="0" max="1" value="0" aria-label="Nivel de audio"></meter><p id="live" class="hint" aria-live="polite">Espera un momento…</p><button class="yes" id="finish" disabled>Terminé</button><button id="keyboard">@Pencil Dictar con el teclado</button><button id="cancel">Cancelar</button>',
     );
     const heading = $("body").querySelector("h2");
-    const active = capturar(localModel, {
+    const active = capturar(preparar(), {
       estado(label) {
         heading.textContent = label;
         $("finish").disabled = label !== "Hay sonido";
@@ -565,19 +523,6 @@ function listen(callback = processText, back, prompt) {
   }
   if (localMode) return local();
 
-  if (!preference && (appleMobile || !Voice)) {
-    show(
-      "Voz en español",
-      '<p>El teléfono puede reconocer tu voz sin enviar el audio. Descarga unos 40 MB la primera vez. Si puedes, usa wifi.</p><button id="useLocal" class="yellow">@Mic Preparar voz en el teléfono</button><button id="useBrowser">Seguir sin descargar</button><button id="cancel">Volver</button>',
-    );
-    $("useLocal").onclick = useLocal;
-    $("useBrowser").onclick = () => {
-      localStorage.setItem("voz-local", "no");
-      retry();
-    };
-    $("cancel").onclick = cancel;
-    return;
-  }
   if (!Voice) return recover("unavailable");
   const wasSpeaking =
     window.speechSynthesis?.speaking || window.speechSynthesis?.pending;
@@ -815,11 +760,12 @@ $("settings").onclick = $("status").onclick = () => {
     : "Activar voz en el teléfono (40 MB)";
   $("mode").onclick = () => {
     localStorage.setItem("voz-local", enabled ? "no" : "si");
+    if (!enabled) preparar().catch(() => {});
     message(
       "Voz",
       enabled
         ? "Usarás el dictado del navegador."
-        : "La próxima vez que hables, se preparará la voz en español. Usa wifi para la primera descarga.",
+        : "La voz se está preparando en este teléfono.",
     );
   };
   $("download").onclick = () => {
@@ -907,7 +853,56 @@ $("login").onsubmit = async (e) => {
     $("enter").disabled = $("toggle").disabled = false;
   }
 };
-start(render).catch(() =>
+async function abrir() {
+  const local = localStorage.getItem("voz-local");
+  const needsChoice =
+    appleMobile ||
+    !(window.SpeechRecognition || window.webkitSpeechRecognition);
+  if (!local && needsChoice) {
+    $("loading").hidden = true;
+    $("voiceSetup").hidden = false;
+    $("voiceInfo").textContent =
+      "Prepara la voz en español para hablar con la app. La descarga inicial es de unos 40 MB. Si puedes, usa wifi.";
+    await new Promise((resolve) => {
+      const choose = $("useLocal"),
+        skip = $("useBrowser");
+      let finished = false;
+      function done(value) {
+        if (finished) return;
+        finished = true;
+        localStorage.setItem("voz-local", value);
+        $("voiceSetup").hidden = true;
+        $("loading").hidden = false;
+        resolve();
+      }
+      skip.onclick = () => done("no");
+      choose.onclick = async () => {
+        choose.hidden = true;
+        $("voiceProgress").hidden = false;
+        $("voiceInfo").textContent = "Preparando la voz en español…";
+        skip.textContent = "Continuar en segundo plano";
+        skip.onclick = () => done("si");
+        try {
+          await preparar();
+          done("si");
+        } catch {
+          if (finished) return;
+          $("voiceProgress").hidden = true;
+          $("voiceInfo").textContent =
+            "No se pudo preparar la voz. Revisa tu conexión o continúa con el navegador.";
+          choose.hidden = false;
+          choose.textContent = "Reintentar";
+          skip.textContent = "Usar el navegador";
+          skip.onclick = () => done("no");
+        }
+      };
+    });
+  } else if (local === "si") {
+    preparar().catch(() => {});
+  }
+  await start(render);
+}
+abrir().catch(() =>
   message("No hay acceso al libro", "Revisa el almacenamiento del navegador."),
 );
 

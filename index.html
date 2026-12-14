@@ -10,6 +10,21 @@
   </head>
   <body>
     <p id="loading" role="status">Abriendo Pollos Hermanos…</p>
+    <main id="voiceSetup" hidden>
+      <div class="campo"><img src="/gallina.svg" alt="" /></div>
+      <div class="access-body">
+        <h1>Pollos Hermanos</h1>
+        <p id="voiceInfo" role="status"></p>
+        <progress
+          id="voiceProgress"
+          aria-label="Preparando la voz"
+          hidden
+        ></progress>
+        <button id="useLocal" class="yellow">@Mic Preparar voz</button>
+        <button id="useBrowser">Seguir sin descargar</button>
+        <small>Puedes cambiarlo en Mi cuenta.</small>
+      </div>
+    </main>
     <main id="access" hidden>
       <div class="campo"><img src="/gallina.svg" alt="" /></div>
       <div class="access-body">

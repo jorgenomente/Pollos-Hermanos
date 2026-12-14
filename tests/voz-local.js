@@ -44,8 +44,12 @@ try {
   });
   p.on("pageerror", (e) => console.error(e.message));
   p.on("requestfailed", (r) => console.error(r.url().slice(0, 110)));
+  let downloads = 0;
   p.on("response", (r) => {
-    if (r.url().includes("es-042")) console.log("Model", r.status());
+    if (r.url().includes("es-042")) {
+      downloads++;
+      console.log("Model", r.status());
+    }
   });
   const url = process.argv[2] || "http://127.0.0.1:4187";
   if (url.includes("127.0.0.1"))
@@ -83,6 +87,21 @@ try {
     });
   });
   await p.goto(url);
+  await p.waitForSelector("#voiceSetup");
+  assert(!(await p.isVisible("#login")));
+  await p.screenshot({ path: "/tmp/ph-preparar.png" });
+  await p.click("#useBrowser");
+  await p.reload();
+  await p.waitForSelector("#login");
+  assert.equal(downloads, 0);
+  assert(!(await p.isVisible("#voiceSetup")));
+  await p.evaluate(() => localStorage.removeItem("voz-local"));
+  await p.reload();
+  await p.click("#useLocal");
+  await p.waitForSelector("#login", { timeout: 90000 });
+  await p.reload();
+  await p.waitForSelector("#login");
+  assert(!(await p.isVisible("#voiceSetup")));
   await p.fill("#email", "simulated@example.invalid");
   await p.fill("#pass", "fake-test");
   await p.click("#enter");
@@ -92,10 +111,6 @@ try {
       () => navigator.mediaDevices.getUserMedia.name === "fakeStream",
     ),
   );
-  await p.click("#answer");
-  await p.click("#useLocal");
-  await p.waitForSelector("#speakNow, #dictated", { timeout: 70000 });
-  console.log(await p.innerText("#body"));
   for (const [i, file] of [
     "ph42",
     "ph5000",
@@ -107,7 +122,9 @@ try {
       (s) => (window.audio = s),
       fs.readFileSync("/tmp/" + file + ".wav").toString("base64"),
     );
-    await p.click(i ? "#answer" : "#speakNow");
+    await p.click("#answer");
+    await p.waitForSelector("#level");
+    assert(!(await p.isVisible("#useLocal")));
     await p.waitForSelector("#level", { state: "hidden", timeout: 26000 });
     console.log(file, await p.innerText("#body"));
     if (await p.isVisible("#dictated")) {
@@ -129,7 +146,11 @@ try {
   await p.click("#answer");
   await p.waitForSelector("#dictated", { timeout: 18000 });
   assert.match(await p.innerText("#body"), /No entró suficiente sonido/);
-  console.log("OK silencio y cinco respuestas");
+  console.log(
+    "OK preparación inicial, recarga, silencio y cinco respuestas",
+    downloads,
+  );
+  assert.equal(downloads, 1);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
