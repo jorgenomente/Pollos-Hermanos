@@ -31,6 +31,7 @@ try {
   await page.waitForSelector('#status[data-state="Sincronizado"]', {
     timeout: 15000,
   });
+  if (await page.isVisible("#later")) await page.click("#later");
   const initial = Number(await page.innerText("#aves"));
   const expenses = () =>
     page.innerText("#gastos").then((s) => Number(s.replace(/\D/g, "")));

@@ -6,6 +6,10 @@ Libreta familiar por voz en español. Vite, JavaScript y Supabase. Sin API de IA
 
 Abrir en el navegador del teléfono, esperar a que cargue y añadir a inicio. Usar un único navegador o la app instalada. El reconocimiento depende del navegador, los permisos de micrófono y, en algunos casos, de internet y del servicio de dictado del proveedor. La app no almacena audios. La interfaz y el registro manual funcionan sin conexión después de cargar el caché.
 
+En un libro nuevo, tocar **Empezar** y después **Responder** en cada pregunta. La app pregunta por pollos vivos, pago total de pollitos, alimento que queda (sacos o kilos), pago de alimento y otros gastos acumulados. «No sé» y «no me acuerdo» dejan el dato pendiente. Tocar un dato del resumen para corregirlo y confirmar una sola vez. El borrador queda en ese dispositivo. Se requiere conexión para guardar el inicio en la cuenta. El alimento guardado es una referencia inicial, sin descuento diario automático. No volver a registrar las compras incluidas.
+
+Si se elige **Más tarde**, se puede volver con **Empezar con voz** mientras el libro esté vacío. Una vez que haya movimientos, continuar con las anotaciones habituales.
+
 - Para arrancar sin costos previos, decir «tengo treinta pollos». Para una compra nueva, «compré treinta pollitos por veinte mil». No anotar dos veces el mismo grupo.
 - Decir una operación de hoy a la vez, revisar cantidades y total, guardar o cancelar. Para usar la voz en la confirmación, tocar Responder por voz y decir «sí» o «no».
 - Probar «vendí tres pollos de quince kilos por treinta mil», «se murieron dos», «gasté ocho mil en alimento», «cuántos pollos tengo» o «deshaz lo último».

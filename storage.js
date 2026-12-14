@@ -136,3 +136,25 @@ export function importLocal() {
   localStorage.setItem("libro1:importado", user.id);
   window.dispatchEvent(new Event("saved"));
 }
+
+// Una sola apertura por cuenta, incluso si dos teléfonos confirman a la vez.
+export async function saveOpening(datos) {
+  const usuario = user.id;
+  const { data, error } = await db
+    .from("movimientos")
+    .select("id")
+    .eq("usuario", usuario)
+    .limit(1);
+  if (error || usuario !== user?.id) throw Error("No se pudo revisar el libro");
+  if (data.length || read().length) {
+    window.dispatchEvent(new Event("saved"));
+    return false;
+  }
+  const row = { id: usuario, fecha: new Date().toISOString(), datos };
+  const result = await db.from("movimientos").insert({ ...row, usuario });
+  if (result.error && result.error.code !== "23505") throw result.error;
+  if (user?.id !== usuario) throw Error("Cambió la sesión");
+  if (!result.error) merge([row]);
+  window.dispatchEvent(new Event("saved"));
+  return !result.error;
+}

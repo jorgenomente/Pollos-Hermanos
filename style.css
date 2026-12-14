@@ -438,3 +438,56 @@ dialog p {
     padding: 14px;
   }
 }
+.campo.bienvenida {
+  height: 125px;
+  border-radius: 18px;
+}
+.bienvenida img {
+  right: 50%;
+  transform: translateX(50%);
+  height: 92%;
+}
+dialog progress {
+  width: 100%;
+  height: 14px;
+  accent-color: #176047;
+}
+.question {
+  font:
+    800 27px/1.1 Baloo,
+    sans-serif;
+  margin: 20px 0 8px;
+}
+.example {
+  font-size: 18px;
+  color: #566858;
+}
+dialog .yellow {
+  min-height: 74px;
+  font-size: 23px;
+}
+.dato {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  text-align: left;
+  gap: 0;
+  padding: 6px 14px;
+  margin-top: 6px;
+}
+.dato span {
+  font-size: 15px;
+  color: #50675b;
+}
+.dato b {
+  grid-row: 2;
+  overflow-wrap: anywhere;
+}
+.dato svg {
+  grid-column: 2;
+  grid-row: 1/3;
+  width: 20px;
+}
+#initialNote {
+  display: block;
+  margin: 4px 0 12px;
+}

@@ -1,3 +1,5 @@
+import { guia, lineas, valor } from "./bienvenida.js";
+import { saveOpening } from "./storage.js";
 import "./style.css";
 import {
   createElement,
@@ -51,21 +53,44 @@ let t,
   more = false;
 const money = (n) => fmt(n / 100) + " VES";
 const describe = (d) =>
-  [
-    labels[d.tipo],
-    d.cantidad && d.cantidad + " pollo" + (d.cantidad === 1 ? "" : "s"),
-    d.sacos && d.sacos + " sacos",
-    d.kg && fmt(d.kg) + " kilos en total",
-    d.monto && money(d.monto) + " en total",
-    d.nota,
-  ]
-    .filter(Boolean)
-    .join(". ");
+  d.apertura
+    ? lineas(d.apertura).join(". ")
+    : [
+        labels[d.tipo],
+        d.cantidad && d.cantidad + " pollo" + (d.cantidad === 1 ? "" : "s"),
+        d.sacos && d.sacos + " sacos",
+        d.kg && fmt(d.kg) + " kilos en total",
+        d.monto && money(d.monto) + " en total",
+        d.nota,
+      ]
+        .filter(Boolean)
+        .join(". ");
 const date = (r) =>
   new Date(r.fecha).toLocaleString("es-VE", {
     dateStyle: "medium",
     timeStyle: "short",
   });
+let offered = false,
+  initial,
+  unknownCount = false;
+function welcome() {
+  guia({
+    show,
+    say,
+    listen,
+    close,
+    owner: user.id,
+    save: saveOpening,
+    legacy:
+      !localStorage.getItem("libro1:importado") &&
+      JSON.parse(localStorage.getItem("libro1:local") || "[]").length,
+  });
+}
+function countMessage() {
+  return unknownCount
+    ? "Falta el conteo inicial. Hay " + t.aves + " pollos anotados."
+    : "Tienes " + t.aves + " pollos vivos.";
+}
 function render() {
   $("loading").hidden = true;
   $("access").hidden = !!user;
@@ -77,9 +102,29 @@ function render() {
   }
 
   t = total(rows);
-  $("aves").textContent = fmt(t.aves);
+  initial = t.list.find((r) => r.datos.apertura)?.datos.apertura;
+  unknownCount =
+    initial?.[0] === null &&
+    !t.list.some((r) => r.datos.tipo === "inicio" && !r.datos.apertura);
+  $("aves").textContent = unknownCount && !t.comprados ? "—" : fmt(t.aves);
+  $("aves").nextElementSibling.textContent = unknownCount
+    ? "Pollos anotados"
+    : "Pollos vivos";
+  const partial = initial && [1, 3, 4].some((i) => initial[i] == null);
+  $("initialNote").textContent = [
+    unknownCount ? "Falta el conteo inicial." : "",
+    partial ? "Los gastos incluyen solo los montos conocidos." : "",
+    initial?.[2] ? "Alimento al inicio: " + valor(2, initial[2]) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   for (let k of ["ventas", "gastos"]) $(k).textContent = money(t[k]);
   $("net").textContent = money(t.ventas - t.gastos);
+  if (unknownSpending()) {
+    $("net").textContent = "—";
+    $("gastos").textContent = "Sin dato";
+  }
   const state = navigator.onLine ? status : "Sin conexión";
   $("status").dataset.state = state;
   $("status").innerHTML = html(
@@ -94,14 +139,16 @@ function render() {
             '<button class="row" data-index="' +
             i +
             '"><span>' +
-            esc(labels[d.tipo]) +
+            esc(d.apertura ? "Cuentas iniciales" : labels[d.tipo]) +
             "<small>" +
             date(r) +
             "</small></span><span>" +
             esc(
-              d.monto
-                ? (d.tipo === "venta" ? "+" : "−") + money(d.monto)
-                : d.cantidad + " aves",
+              d.apertura
+                ? "Ver datos"
+                : d.monto
+                  ? (d.tipo === "venta" ? "+" : "−") + money(d.monto)
+                  : d.cantidad + " aves",
             ) +
             "</span></button>"
           );
@@ -112,13 +159,22 @@ function render() {
           (more ? "Ver menos" : "Ver todas") +
           "</button>"
         : "")
-    : '<img src="/gallina.svg" alt=""><p>¿Cuántos pollos tienes?</p><button class="yellow" id="first">Anotar mis pollos</button>';
+    : '<img src="/gallina.svg" alt=""><p>¿Empezamos tus cuentas?</p><button class="yellow" id="first">Empezar con voz</button>';
   if ($("more"))
     $("more").onclick = () => {
       more = !more;
       render();
     };
-  if ($("first")) $("first").onclick = () => manual("inicio");
+  if ($("first")) {
+    if (rows.length) {
+      $("first").textContent = "Anotar mis pollos";
+      $("first").onclick = () => manual("inicio");
+    } else $("first").onclick = welcome;
+  }
+  if (!offered && status === "Sincronizado") {
+    offered = true;
+    if (!rows.length && !modal.open) welcome();
+  }
   document
     .querySelectorAll(".row")
     .forEach((b) => (b.onclick = () => detail(t.list[+b.dataset.index])));
@@ -173,22 +229,39 @@ function message(title, msg) {
   $("again").onclick = () => say(msg);
   $("ok").onclick = close;
 }
+function unknownSpending() {
+  return (
+    initial &&
+    [1, 3, 4].every((i) => initial[i] == null) &&
+    !t.list.some((r) => r.datos.tipo !== "venta" && r.datos.monto != null)
+  );
+}
 function summary() {
+  if (unknownSpending())
+    return (
+      countMessage() +
+      " Entraron " +
+      money(t.ventas) +
+      ". Todavía no conozco los gastos. " +
+      (initial[2] ? "Alimento al inicio, " + valor(2, initial[2]) : "")
+    );
+
   let net = t.ventas - t.gastos;
   return (
-    "Tienes " +
-    t.aves +
-    " pollos vivos. Has vendido " +
+    countMessage() +
+    " " +
+    $("initialNote").textContent.replace("Falta el conteo inicial.", "") +
+    " Has vendido " +
     t.vendidos +
     " y han muerto " +
     t.muertos +
     ". Entraron " +
     money(t.ventas) +
-    " y gastaste " +
+    " y anotaste gastos por " +
     money(t.gastos) +
-    ", de los cuales " +
-    money(t.comida) +
-    " fueron en alimento. " +
+    (initial?.[3] === null && !t.comida
+      ? ". Falta el gasto en alimento. "
+      : ", de los cuales " + money(t.comida) + " fueron en alimento. ") +
     (net >= 0
       ? "Entraron " + money(net) + " más de lo que gastaste."
       : "Gastaste " + money(-net) + " más de lo que entró.")
@@ -199,9 +272,9 @@ function details() {
   show(
     "Resumen total",
     "<p>" +
-      msg +
+      esc(msg) +
       "</p>" +
-      (t.comprados
+      (t.comprados && initial?.[3] !== null && !unknownCount
         ? "<p>Compra de alimento por ave ingresada, en promedio: " +
           money(Math.round(t.comida / t.comprados)) +
           ".</p>"
@@ -213,7 +286,7 @@ function details() {
 function detail(r) {
   const msg = describe(r.datos);
   show(
-    "Anotación",
+    r.datos.apertura ? "Cuentas iniciales" : "Anotación",
     "<small>" +
       date(r) +
       "</small><p>" +
@@ -289,9 +362,14 @@ function processText(s) {
     else if (/mur|muert/.test(consulta))
       msg = "Han muerto " + t.muertos + " pollos.";
     else if (/comida|alimento/.test(consulta))
-      msg = "Gastaste " + money(t.comida) + " en alimento.";
+      msg =
+        initial?.[3] === null && !t.comida
+          ? "Falta el gasto en alimento."
+          : "Anotaste " + money(t.comida) + " en alimento.";
     else if (/gast|invert/.test(consulta))
-      msg = "Gastaste " + money(t.gastos) + " en total.";
+      msg = unknownSpending()
+        ? "Falta anotar tus gastos."
+        : "Anotaste gastos por " + money(t.gastos) + " en total.";
     else if (/vend|venta/.test(consulta))
       msg =
         "Vendiste " +
@@ -299,8 +377,7 @@ function processText(s) {
         " pollos por " +
         money(t.ventas) +
         " en total.";
-    else if (/poll|aves/.test(consulta))
-      msg = "Tienes " + t.aves + " pollos vivos.";
+    else if (/poll|aves/.test(consulta)) msg = countMessage();
     return message("Tus cuentas", msg);
   }
   if (error) return fallback(error, s);
@@ -320,8 +397,9 @@ function fallback(error, s = "") {
   $("retry").onclick = () => listen();
   $("write").onclick = () => manual();
 }
-function listen(callback = processText, back) {
+function listen(callback = processText, back, prompt, failed) {
   const Voice = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Voice && failed) return failed();
   if (!Voice)
     return back
       ? back()
@@ -332,7 +410,7 @@ function listen(callback = processText, back) {
     "Te escucho…",
     "<p>" +
       (back
-        ? "Di sí o no."
+        ? prompt || "Di sí o no."
         : "Por ejemplo, “compré veinte pollitos por veinte mil”.") +
       '</p><button class="yes" id="finish">Terminé</button><button id="cancel">Cancelar</button>',
   );
@@ -350,6 +428,7 @@ function listen(callback = processText, back) {
   r.onerror = (e) => {
     if (rec === r) {
       rec = null;
+      if (failed) return failed();
       if (back) return back();
       fallback(
         e.error === "not-allowed"
@@ -361,6 +440,7 @@ function listen(callback = processText, back) {
   r.onend = () => {
     if (rec === r) {
       rec = null;
+      if (failed) return failed();
       back ? back() : fallback("No escuché nada. Inténtalo otra vez.");
     }
   };

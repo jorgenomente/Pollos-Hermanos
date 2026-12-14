@@ -32,6 +32,7 @@ async function device(name, login) {
     await p.click("#login .yes");
   }
   await synced(p);
+  if (await p.isVisible("#later")) await p.click("#later");
   console.log(
     name,
     login ? "sesión iniciada" : "sesión recuperada",
@@ -115,6 +116,7 @@ try {
     await b.fill("#pass", pass);
     await b.click("#enter");
     await synced(b);
+    if (await b.isVisible("#later")) await b.click("#later");
   };
   await logout();
   await b.reload();

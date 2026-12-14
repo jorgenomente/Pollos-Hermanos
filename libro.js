@@ -21,7 +21,7 @@ export function total(rows) {
     vendidos = 0,
     comprados = 0;
   for (const {
-    datos: { tipo, cantidad = 0, monto = 0 },
+    datos: { tipo, cantidad = 0, monto = 0, apertura },
   } of list) {
     if (tipo === "venta") {
       ventas += monto;
@@ -33,6 +33,7 @@ export function total(rows) {
     } else {
       gastos += monto;
       if (tipo === "alimento") comida += monto;
+      if (tipo === "inicio") comida += apertura?.[3] ?? 0;
       if (tipo === "inicio" || tipo === "compra") {
         aves += cantidad;
         comprados += cantidad;
