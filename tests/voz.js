@@ -36,7 +36,8 @@ try {
     Object.defineProperty(window.speechSynthesis, "speaking", {
       get: () => speaking,
     });
-    window.speechSynthesis.speak = () => {
+    window.speechSynthesis.speak = (u) => {
+      (window.lecturas ??= []).push(u.text);
       speaking = !!window.rapid;
     };
     window.speechSynthesis.cancel = () => {
@@ -143,7 +144,7 @@ try {
   assert.equal(await p.innerText("#aves"), "42");
   assert.equal(await p.innerText("#gastos"), "13.000 VES");
   await voice("#mic", "vendí dos pollos por mil");
-  await voice("#reply", "sí");
+  await p.click("#yes");
   assert.equal(await p.innerText("#aves"), "40");
   await voice("#mic", "cuántos pollos tengo");
   assert.match(await p.innerText("#body"), /40 pollos/);
@@ -152,22 +153,22 @@ try {
   await p.click("#keyboard");
   await p.fill("#dictated", "gasté cien en comida");
   await p.click("#dictation button");
-  await voice("#reply", "no");
+  await p.click("#close");
   assert.equal(await p.innerText("#gastos"), "13.000 VES");
   assert.equal(records.length, 2);
   await voice("#mic", "compré una jaula para los pollos por cinco mil");
-  await voice("#reply", "sí");
+  await p.click("#yes");
   assert.match(await p.innerText("#history"), /Una jaula para los pollos/);
   assert.equal(await p.innerText("#aves"), "40");
   await voice("#mic", "compré 20 kilos de alimento");
   await voice("#amount", "tres mil quinientos");
-  await voice("#reply", "sí");
+  await p.click("#yes");
   assert.equal(await p.innerText("#aves"), "40");
   assert.match(await p.innerText("#history"), /20 kilos de alimento/);
   await voice("#mic", "compré 30 pollitos");
   await voice("#amount", "diez mil");
   assert.equal(await p.innerText("#aves"), "40");
-  await voice("#reply", "sí");
+  await p.click("#yes");
   assert.equal(await p.innerText("#aves"), "70");
   assert.equal(await p.innerText("#gastos"), "31.500 VES");
   await voice(
@@ -176,20 +177,35 @@ try {
   );
   assert.match(await p.innerText("#body"), /30 pollos y recibiste 200.000 VES/);
   assert.equal(await p.innerText("#aves"), "70");
-  await voice("#reply", "no");
+  await p.click("#close");
   assert.equal(records.length, 5);
   const compra = "compare treinta pollos por ochenta mil bolívares";
   await voice("#mic", compra);
+  assert.deepEqual(
+    await p
+      .locator("#body button")
+      .allInnerTexts()
+      .then((texts) => texts.map((t) => t.trim())),
+    ["Sí, guardar", "Repetir"],
+  );
+  const antes = await p.evaluate(() => window.lecturas);
+  await p.click("#repeat");
+  assert.deepEqual(await p.evaluate(() => window.lecturas), [
+    ...antes,
+    antes.at(-1),
+  ]);
+  assert.equal(records.length, 5);
+  await p.screenshot({ path: "/tmp/confirmacion-pollos.png" });
   assert.match(
     await p.innerText("#body"),
     /compraste 30 pollos y pagaste 80.000 VES en total/,
   );
   assert.equal(await p.innerText("#aves"), "70");
   assert.equal(await p.innerText("#gastos"), "31.500 VES");
-  await voice("#reply", "no");
+  await p.click("#close");
   assert.equal(records.length, 5);
   await voice("#mic", "compare treinta apoyos por ochenta mil bolívares");
-  await voice("#reply", "sí");
+  await p.click("#yes");
   assert.equal(await p.innerText("#aves"), "100");
   assert.equal(await p.innerText("#gastos"), "111.500 VES");
   await voice("#mic", "compare precios");

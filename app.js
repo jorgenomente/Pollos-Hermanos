@@ -323,23 +323,10 @@ function confirmar(d, msg = describe(d)) {
       esc(msg) +
       '</p><button id="yes" class="yes">@Check ' +
       (d.anula ? "Sí, anular" : "Sí, guardar") +
-      '</button><button id="cancel">@X Cancelar</button><button id="reply">@Mic Responder por voz</button><button id="repeat">@Volume2 Repetir</button>',
+      '</button><button id="repeat">@Volume2 Repetir</button>',
     question,
   );
   $("repeat").onclick = () => say(question);
-  $("cancel").onclick = close;
-  $("reply").onclick = () =>
-    listen(
-      (s) => {
-        if (/^(si|correcto|guardar|guarda|esta bien|dale)$/.test(normal(s)))
-          commit();
-        else if (/^(no|cancelar|cancela)$/.test(normal(s))) {
-          close();
-          say("Cancelado");
-        } else confirmar(d, msg);
-      },
-      () => confirmar(d, msg),
-    );
   $("yes").onclick = commit;
   function commit() {
     const error = d.anula
