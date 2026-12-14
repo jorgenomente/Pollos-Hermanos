@@ -8,8 +8,8 @@ export const preguntas = [
   ],
   [
     "Compra de pollitos",
-    "¿Cuánto pagaste en total por los pollitos?",
-    "Pagué cinco mil bolívares",
+    "¿Cuánto pagaste en total por todos los pollitos?",
+    "Pagué cinco mil bolívares en total",
   ],
   [
     "Alimento guardado",

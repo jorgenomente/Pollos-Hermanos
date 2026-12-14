@@ -9,6 +9,7 @@ try {
   p.setDefaultTimeout(5000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
+  const records = [];
   await p.route("https://*.supabase.co/**", (route) => {
     const r = route.request();
     if (r.url().includes("/auth/v1/token"))
@@ -22,15 +23,31 @@ try {
         },
       });
     if (r.method() === "GET" || r.method() === "HEAD")
-      return route.fulfill({ json: [] });
+      return route.fulfill({ json: records });
+    if (r.method() === "POST" && r.url().includes("/rest/v1/movimientos")) {
+      records.push(...[r.postDataJSON()].flat());
+      return route.fulfill({ status: 201, body: "" });
+    }
     errors.push(r.method());
     return route.abort();
   });
   await p.addInitScript(() => {
-    window.speechSynthesis.speak = () => {};
+    let speaking = false;
+    Object.defineProperty(window.speechSynthesis, "speaking", {
+      get: () => speaking,
+    });
+    window.speechSynthesis.speak = () => {
+      speaking = !!window.rapid;
+    };
+    window.speechSynthesis.cancel = () => {
+      speaking = false;
+    };
+
     window.SpeechRecognition = class {
       start() {
+        if (window.speechSynthesis.speaking) throw Error("lectura activa");
         window.engine = this;
+        window.turns = (window.turns || 0) + 1;
       }
       abort() {
         this.onend();
@@ -74,6 +91,7 @@ try {
   await p.click("#prev");
   await start();
   await p.evaluate(() => window.engine.onerror({ error: "not-allowed" }));
+  await p.waitForSelector("#dictated");
   assert.match(await p.innerText("#body"), /permiso/);
   await p.click("#retry");
   await p.evaluate(() => {
@@ -82,9 +100,64 @@ try {
   });
   await p.click("#prev");
   await start();
-  await p.evaluate(() => window.engine.emit("42 tengo 42 pollos", true));
-  for (let i = 0; i < 4; i++) await p.click("#skip");
-  assert.match(await p.innerText(".dato:first-of-type"), /42 pollos/);
+  await p.evaluate(() => {
+    window.rapid = true;
+    window.engine.emit("42 tengo 42 pollos", true);
+  });
+  await p.evaluate(() => window.engine.onend());
+  async function voice(button, text, late = false) {
+    const previous = await p.evaluate(() => window.turns);
+    await p.click(button);
+    await p.waitForFunction((n) => window.turns > n, previous);
+
+    await p.evaluate(
+      ({ text, late }) => {
+        const engine = window.engine;
+        engine.onstart();
+        engine.emit(text.split(" ")[0], false);
+        if (late) engine.onend();
+        engine.emit(text, true);
+        if (!late) engine.onend();
+        setTimeout(() => engine.emit("999", true), 300);
+      },
+      { text, late },
+    );
+    assert.equal(await p.innerText("#live"), text);
+    await p.waitForSelector("#live", { state: "hidden" });
+  }
+  await voice("#answer", "cinco mil bolívares", true);
+  await voice("#answer", "dos sacos y medio");
+  await voice("#answer", "gasté ocho mil");
+  await voice("#answer", "no me acuerdo");
+  const review = await p.innerText("#body");
+  for (const val of [
+    "42 pollos",
+    "5.000 VES",
+    "2,5 sacos",
+    "8.000 VES",
+    "Sin dato",
+  ])
+    assert(review.includes(val), review);
+  await voice("#voiceYes", "sí");
+  await p.waitForSelector(".row");
+  assert.equal(await p.innerText("#aves"), "42");
+  assert.equal(await p.innerText("#gastos"), "13.000 VES");
+  await voice("#mic", "vendí dos pollos por mil");
+  await voice("#reply", "sí");
+  assert.equal(await p.innerText("#aves"), "40");
+  await voice("#mic", "cuántos pollos tengo");
+  assert.match(await p.innerText("#body"), /40 pollos/);
+  await p.click("#ok");
+  await p.click("#mic");
+  await p.click("#keyboard");
+  await p.fill("#dictated", "gasté cien en comida");
+  await p.click("#dictation button");
+  await voice("#reply", "no");
+  assert.equal(await p.innerText("#gastos"), "13.000 VES");
+  assert.equal(records.length, 2);
+  console.log(
+    "OK cinco turnos, respuesta tardía, confirmación, venta, consulta y cancelación",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "OK voz y teclado, parciales, permisos, cierre sin texto, repetición, 42 pollos",
