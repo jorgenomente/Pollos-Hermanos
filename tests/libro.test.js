@@ -60,3 +60,43 @@ test("bolívares por unidad y decimales", () => {
   );
   assert.ok(interpretar("gasté 20 dólares en alimento", {}).error);
 });
+
+test("El producto determina qué se suma y el precio se cuenta una sola vez", () => {
+  const frases = [
+    "Compré 30 pollos por diez mil",
+    "Compré una jaula para los pollos por cinco mil",
+    "Hoy compré unos tornillos para la jaula y gasté 3.500 bolívares",
+    "Compré 20 kilos de alimento por 2 mil",
+    "Gasté 500 en dos cartones para los pollitos",
+    "Vendí tres pollos y recibí 6000",
+  ];
+  const rows = frases.map((s, i) => ({
+    id: String(i),
+    fecha: String(i),
+    datos: interpretar(s, { aves: 30 }).d,
+  }));
+  const t = total(rows);
+  assert.equal(t.gastos, 2100000);
+  assert.equal(t.ventas, 600000);
+  assert.equal(t.aves, 27);
+  assert.equal(t.comida, 200000);
+  assert.equal(rows[3].datos.kg, 20);
+});
+test("No usa cantidades como dinero ni modifica el conteo sin precio", () => {
+  for (const [frase, tipo] of [
+    ["compré 30 pollitos", "compra"],
+    ["compré veinte kilos de alimento", "alimento"],
+    ["compré 25 tornillos para los pollos", "gasto"],
+    ["compré una jaula", "gasto"],
+  ]) {
+    const r = interpretar(frase, {});
+    assert.equal(r.d, undefined);
+    assert.equal(r.pendiente.tipo, tipo);
+  }
+  for (const frase of [
+    "compré 20 kilos de",
+    "compré una jaula y dos pollos por 500",
+    "compré pollitos por mil",
+  ])
+    assert.ok(interpretar(frase, {}).error);
+});

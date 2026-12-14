@@ -18,7 +18,15 @@ import {
   WifiOff,
   Undo2,
 } from "lucide";
-import { fmt, normal, labels, total, interpretar, validar } from "./libro";
+import {
+  concepto,
+  fmt,
+  normal,
+  labels,
+  total,
+  interpretar,
+  validar,
+} from "./libro";
 import { user, rows, save, start, status, db, importLocal } from "./storage";
 const icons = {
   CircleHelp,
@@ -53,16 +61,22 @@ let t,
   rec,
   more = false;
 const money = (n) => fmt(n / 100) + " VES";
+function titulo(d) {
+  if (d.apertura) return "Cuentas iniciales";
+  if (d.tipo === "gasto" && d.nota) return concepto(d.nota) || d.nota;
+  if (d.tipo === "alimento" && d.nota) return "Alimento · " + concepto(d.nota);
+  return labels[d.tipo];
+}
 const describe = (d) =>
   d.apertura
     ? lineas(d.apertura).join(". ")
     : [
-        labels[d.tipo],
+        titulo(d),
         d.cantidad && d.cantidad + " pollo" + (d.cantidad === 1 ? "" : "s"),
-        d.sacos && d.sacos + " sacos",
-        d.kg && fmt(d.kg) + " kilos en total",
+        !d.nota && d.sacos && d.sacos + " sacos",
+        !d.nota && d.kg && fmt(d.kg) + " kilos en total",
         d.monto && money(d.monto) + " en total",
-        d.nota,
+        d.tipo !== "gasto" && d.tipo !== "alimento" && d.nota,
       ]
         .filter(Boolean)
         .join(". ");
@@ -140,7 +154,7 @@ function render() {
             '<button class="row" data-index="' +
             i +
             '"><span>' +
-            esc(d.apertura ? "Cuentas iniciales" : labels[d.tipo]) +
+            esc(titulo(d)) +
             "<small>" +
             date(r) +
             "</small></span><span>" +
@@ -292,6 +306,9 @@ function detail(r) {
       date(r) +
       "</small><p>" +
       esc(msg) +
+      (r.datos.nota && !msg.includes(r.datos.nota)
+        ? '</p><p class="hint">' + esc(r.datos.nota)
+        : "") +
       '</p><button id="undo">@Undo2 Anular anotación</button>',
     msg,
   );
@@ -348,8 +365,36 @@ function confirmar(d, msg = describe(d)) {
     );
   }
 }
+function pedirTotal(d, aviso = "") {
+  const pregunta = "¿Cuánto pagaste en total?";
+  const msg = aviso + describe(d) + ". " + pregunta;
+  show(
+    "Falta el total",
+    "<p>" +
+      esc(msg) +
+      '</p><button id="amount" class="yes">@Mic Decir el total</button><button id="cancel">Cancelar</button>',
+    msg,
+  );
+  $("cancel").onclick = close;
+  $("amount").onclick = () =>
+    listen(
+      (s) => {
+        const n = normal(s)
+          .replace(/^(?:pague|gaste|fueron|me costo) /, "")
+          .replace(/ en total$/, "");
+        if (!/^\d+(?:\.\d{1,2})?$/.test(n) || /[-$€]/.test(s))
+          return pedirTotal(d, "Dime solo el total en bolívares. ");
+        const listo = { ...d, monto: Math.round(Number(n) * 100) };
+        const error = validar(listo, t);
+        if (error) return pedirTotal(d, error + " ");
+        confirmar(listo);
+      },
+      () => pedirTotal(d),
+      pregunta,
+    );
+}
 function processText(s) {
-  const { d, error, consulta, undo } = interpretar(s, t);
+  const { d, error, consulta, undo, pendiente } = interpretar(s, t);
   if (undo) {
     let r = t.list[0];
     return r
@@ -362,16 +407,27 @@ function processText(s) {
       msg = "Por ahora tengo los totales desde el inicio. " + msg;
     else if (/mur|muert/.test(consulta))
       msg = "Han muerto " + t.muertos + " pollos.";
+    else if (
+      /cuanto (?:me queda|queda|tengo).*?(?:comida|alimento)|cuant[oa] (?:comida|alimento)/.test(
+        consulta,
+      )
+    )
+      msg =
+        "Todavía no llevo el consumo de alimento. " +
+        (initial?.[2] ? "Al inicio había " + valor(2, initial[2]) + "." : "");
     else if (/comida|alimento/.test(consulta))
       msg =
         initial?.[3] === null && !t.comida
           ? "Falta el gasto en alimento."
           : "Anotaste " + money(t.comida) + " en alimento.";
+    else if (/gast.* en (?!total\b)/.test(consulta))
+      msg =
+        "Puedes ver cada gasto en Mis anotaciones. Todavía no sumo por producto.";
     else if (/gast|invert/.test(consulta))
       msg = unknownSpending()
         ? "Falta anotar tus gastos."
         : "Anotaste gastos por " + money(t.gastos) + " en total.";
-    else if (/vend|venta/.test(consulta))
+    else if (/vend|venta|recibi|entro|cobre/.test(consulta))
       msg =
         "Vendiste " +
         t.vendidos +
@@ -381,8 +437,11 @@ function processText(s) {
     else if (/poll|aves/.test(consulta)) msg = countMessage();
     return message("Tus cuentas", msg);
   }
+  const movimiento = d || pendiente;
+  if (movimiento && ["gasto", "alimento"].includes(movimiento.tipo))
+    movimiento.nota = s.slice(0, 120);
+  if (pendiente) return pedirTotal(pendiente);
   if (error) return fallback(error, s);
-  if (d.tipo === "gasto") d.nota = s.slice(0, 120);
   confirmar(d);
 }
 function fallback(error, s = "") {
@@ -733,7 +792,7 @@ $("help").onclick = () => {
     "Cómo anotar",
     "<p>" +
       msg +
-      '</p><p class="hint">Tengo 30 pollos.<br>Compré 20 pollitos por 20 mil.<br>Gasté 8 mil en comida.<br>Vendí 3 pollos por 30 mil.<br>Se murieron dos pollos.<br>¿Cuántos pollos tengo?<br>Deshaz lo último.</p><small>Anota montos ya pagados en bolívares (VES). Con voz local, el audio se procesa en el teléfono. El dictado del navegador o del teclado puede usar servicios externos. La app no guarda grabaciones.</small><button id="try" class="yes">@Mic Hablar</button>',
+      '</p><p class="hint">Tengo 30 pollos.<br>Compré 20 pollitos por 20 mil.<br>Gasté 8 mil en comida.<br>Compré una jaula por cinco mil.<br>Vendí 3 pollos por 30 mil.<br>Se murieron dos pollos.<br>¿Cuántos pollos tengo?<br>Deshaz lo último.</p><small>Anota montos ya pagados en bolívares (VES). Con voz local, el audio se procesa en el teléfono. El dictado del navegador o del teclado puede usar servicios externos. La app no guarda grabaciones.</small><button id="try" class="yes">@Mic Hablar</button>',
     msg,
   );
   $("try").onclick = () => listen();

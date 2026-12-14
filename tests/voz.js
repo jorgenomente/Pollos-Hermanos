@@ -155,6 +155,22 @@ try {
   await voice("#reply", "no");
   assert.equal(await p.innerText("#gastos"), "13.000 VES");
   assert.equal(records.length, 2);
+  await voice("#mic", "compré una jaula para los pollos por cinco mil");
+  await voice("#reply", "sí");
+  assert.match(await p.innerText("#history"), /Una jaula para los pollos/);
+  assert.equal(await p.innerText("#aves"), "40");
+  await voice("#mic", "compré 20 kilos de alimento");
+  await voice("#amount", "tres mil quinientos");
+  await voice("#reply", "sí");
+  assert.equal(await p.innerText("#aves"), "40");
+  assert.match(await p.innerText("#history"), /20 kilos de alimento/);
+  await voice("#mic", "compré 30 pollitos");
+  await voice("#amount", "diez mil");
+  assert.equal(await p.innerText("#aves"), "40");
+  await voice("#reply", "sí");
+  assert.equal(await p.innerText("#aves"), "70");
+  assert.equal(await p.innerText("#gastos"), "31.500 VES");
+  assert.equal(records.length, 5);
   console.log(
     "OK cinco turnos, respuesta tardía, confirmación, venta, consulta y cancelación",
   );

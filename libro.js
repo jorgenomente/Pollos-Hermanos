@@ -138,6 +138,84 @@ export function validar(d, t) {
   if (d.kg != null && !(d.kg > 0 && Number.isFinite(d.kg)))
     return "Revisa el peso.";
 }
+// Separa el objeto del pago antes de interpretar las cantidades.
+export function concepto(s) {
+  const item = s
+    .trim()
+    .replace(/^(?:hoy[, ]+)?(?:yo )?(?:compr[eé]|compramos|traje)\s+/i, "")
+    .replace(/^(?:hoy[, ]+)?(?:gast[eé]|pagu[eé])\s+.+?\s+(?:en|por)\s+/i, "")
+    .split(
+      /\s+(?:(?:y )?(?:gast[eé]|pagu[eé]|(?:me )?cost[oó]|(?:me )?costaron)|por(?: un total de)?|a)\s+/i,
+    )[0]
+    .replace(/[.,; ]+$/, "")
+    .trim();
+  return item.charAt(0).toUpperCase() + item.slice(1);
+}
+
+function compraHablada(a, t) {
+  const compra = a.match(/^(?:hoy )?(?:yo )?(?:compre|compramos|traje) (.+)$/);
+  const pago = a.match(
+    /^(?:hoy )?(?:gaste|pague) (\d+(?:\.\d+)?) (?:en|por) (.+)$/,
+  );
+  if (!compra && !pago) return;
+  const error = "Dime una compra a la vez y cuánto pagaste en total.";
+  const objeto = compra?.[1].replace(
+    /^(\d+ (?:pollos?|pollitos?|aves?)) (\d+)$/,
+    "$1 por $2",
+  );
+  const partes = objeto?.match(
+    /^(.+?) ((?:y )?(?:gaste|pague|(?:me )?costo|(?:me )?costaron)|por(?: 1 total de)?|a) (\d+(?:\.\d+)?)(?: (cada|el kilo|por kilo|en total))?$/,
+  );
+  const item = pago?.[2] ?? partes?.[1] ?? compra[1];
+  const precio = pago?.[1] ?? partes?.[3];
+  if (/\b(cada|por kilo|el kilo)\b/.test(item)) return { error };
+  if (/\b(compre|gaste|pague|costo|costaron|traje)\b/.test(item))
+    return { error };
+  const directo = item.split(/\bpara\b/)[0].trim();
+  const aves = directo.match(
+    /^(\d+) (?:pollos?|pollitos?|aves?)(?: de engorde)?$/,
+  );
+  const alimento =
+    /^(?:\d+(?:\.\d+)? )?(?:(?:kilos?|kg|kilogramos?|sacos?|bultos?) (?:de )?)?(?:alimentos?|comida|concentrado|maiz|pienso)\b/.test(
+      directo,
+    ) || /^\d+ sacos?$/.test(directo);
+  if (/\by\b/.test(item)) return { error };
+  if (/\b(?:pollos?|pollitos?|aves?)\b/.test(directo) && !aves && !alimento)
+    return {
+      error: "Si compraste pollitos, dime cuántos y cuánto pagaste en total.",
+    };
+  if (!precio && / \d+(?:\.\d+)?$/.test(item)) return { error };
+  if (
+    !/[a-z]/.test(item) ||
+    /^(?:\d+(?:\.\d+)? )?(?:kilos?|kg|kilogramos?|metros?)(?: de)?$/.test(item)
+  )
+    return {
+      error: "¿Qué compraste? Dime el producto y cuánto pagaste en total.",
+    };
+  const cantidad = directo.match(/^(\d+(?:\.\d+)?) /);
+  if (
+    (item.match(/\d+(?:\.\d+)?/g) || []).length > (cantidad ? 1 : 0) ||
+    (cantidad && !Number(cantidad[1]))
+  )
+    return { error };
+  const d = { tipo: aves ? "compra" : alimento ? "alimento" : "gasto" };
+  if (aves) d.cantidad = Number(aves[1]);
+  if (cantidad && /^(?:\d+(?:\.\d+)?) (?:kilos?|kg|kilogramos?)\b/.test(item))
+    d.kg = Number(cantidad[1]);
+  if (alimento && /^\d+ sacos?\b/.test(item)) d.sacos = Number(cantidad[1]);
+  if (aves && !Number.isSafeInteger(d.cantidad)) return { error };
+  if (!precio) return { error: "¿Cuánto pagaste en total?", pendiente: d };
+  const factor = partes?.[4]?.endsWith("kilo")
+    ? d.kg
+    : partes?.[4] === "cada" || (partes?.[2] === "a" && !partes[4])
+      ? Number(cantidad?.[1])
+      : 1;
+  if (!factor) return { error };
+  d.monto = Math.round(Number(precio) * 100 * factor);
+  const problem = validar(d, t);
+  return problem ? { error: problem } : { d };
+}
+
 export function interpretar(s, t) {
   const a = normal(s),
     error = "No lo entendí. Di una sola operación con la cantidad y el total.";
@@ -173,6 +251,11 @@ export function interpretar(s, t) {
     (venta && /compre|gaste/.test(a))
   )
     return { error };
+  if (!venta && !baja) {
+    const result = compraHablada(a, t);
+    if (result) return result;
+    if (/\b(?:compre|compramos|traje)\b/.test(a)) return { error };
+  }
   let tipo = venta
     ? "venta"
     : baja
@@ -181,11 +264,9 @@ export function interpretar(s, t) {
         ? "alimento"
         : /^(hoy )?(tengo|hay|empiezo con)/.test(a) && pollo
           ? "inicio"
-          : pollo && /compr|traje/.test(a)
-            ? "compra"
-            : /gast|pague|compr/.test(a)
-              ? "gasto"
-              : null;
+          : /gast|pague/.test(a)
+            ? "gasto"
+            : null;
   if (!tipo || (food && !/compr|gast|pague|costo|costaron/.test(a)))
     return { error };
   const d = { tipo },
@@ -194,7 +275,7 @@ export function interpretar(s, t) {
     if (nums.length !== 1) return { error };
     d.cantidad = nums[0];
   } else {
-    if (venta || tipo === "compra") {
+    if (venta) {
       if (!pollo) return { error };
       d.cantidad = nums.shift();
     }
