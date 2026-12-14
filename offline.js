@@ -6,6 +6,10 @@ const files = [
   "/campo.svg",
   "/voz-pcm.js",
   "/gallina.svg",
+  "/apple-touch-icon.png",
+  "/pollo-192.png",
+  "/pollo-512.png",
+  "/pollo-maskable.png",
   ...readdirSync("dist/assets")
     .filter((s) => !s.startsWith("vosk"))
     .map((s) => "/assets/" + s),
