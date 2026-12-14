@@ -30,3 +30,11 @@ Node 22.12+ y npm. Ejecutar `npm ci`, `npm run dev`, `npm test` y `npm run build
 
 El SQL de supabase/migrations ya se aplicó en el panel del proyecto original. No repetirlo allí. Para un proyecto nuevo aplicar el SQL, ajustar la URL y la clave publicable en storage.js y el dominio permitido en vercel.json. Configurar la URL del sitio de Auth. Nunca incluir claves privadas. Las políticas limitan lectura e inserción al usuario autenticado propietario. El libro añade movimientos con UUID, incluidos los de anulación.
 
+
+## Voz en el teléfono
+
+En iPhone o iPad, elegir «Preparar voz en el teléfono» al responder por primera vez. También se puede cambiar desde Mi cuenta. La elección se guarda en ese navegador. La barra mide el nivel del audio, sin enviar las grabaciones al servidor. El micrófono se detiene después de una pausa o al tocar Terminé. El modelo se descarga al activar esta opción y puede descargarse otra vez si el sistema elimina la caché.
+
+Usa [Vosk Browser](https://github.com/ccoreilly/vosk-browser) 0.0.8 y [vosk-model-small-es-0.42](https://alphacephei.com/vosk/models) de AC Technologies LLC bajo [Apache 2.0](public/LICENSE-vosk.txt). Se reempaquetó el directorio original como model/ en public/es-042.tar.gz sin cambiar los pesos. SHA-256 del ZIP original 09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f. El empaquetado de Vite separa el worker de Vosk para limitar a ese archivo los permisos necesarios para ejecutar WebAssembly.
+
+Para probar sin cuenta real, ejecutar `node tests/voz.js` y `node tests/voz-local.js` con la vista previa en el puerto 4187. La segunda prueba requiere pistas WAV en /tmp con unos 750 ms de silencio inicial y 4 s al final. Usar ph42 («tengo cuarenta y dos pollos»), ph5000 («pagué cinco mil bolívares»), phstock («me quedan dos sacos»), phfood («ocho mil bolívares») y phunknown («no me acuerdo»). Para WebKit, definir WEBKIT=1.

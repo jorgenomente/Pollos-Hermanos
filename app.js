@@ -1,3 +1,4 @@
+import { capturar, preparar } from "./voz-local.js";
 import { guia, lineas, valor } from "./bienvenida.js";
 import { saveOpening } from "./storage.js";
 import "./style.css";
@@ -397,8 +398,14 @@ function fallback(error, s = "") {
   $("retry").onclick = () => listen();
   $("write").onclick = () => manual();
 }
+let localModel;
+const appleMobile =
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let recognitionLanguage = "es-VE";
 function listen(callback = processText, back, prompt) {
+  const preference = localStorage.getItem("voz-local");
+  let localMode = preference === "si";
   const Voice = window.SpeechRecognition || window.webkitSpeechRecognition;
   const question =
     prompt ||
@@ -407,6 +414,13 @@ function listen(callback = processText, back, prompt) {
       : "Por ejemplo, “compré veinte pollitos por veinte mil”.");
   const cancel = back || close;
   const errors = {
+    silence:
+      "No entró suficiente sonido por el micrófono. Acerca el teléfono y prueba de nuevo.",
+    unclear:
+      "Entró sonido, pero no distinguí las palabras. Habla un poco más despacio.",
+    model:
+      "No se pudo preparar la voz en este teléfono. Revisa la conexión y el espacio libre.",
+    local: "No se pudo procesar el audio. Repite la frase o usa el teclado.",
     keyboard: "Toca el micrófono del teclado o escribe tu respuesta.",
     unavailable: "Este navegador no ofrece reconocimiento de voz.",
     "not-allowed":
@@ -464,7 +478,105 @@ function listen(callback = processText, back, prompt) {
       if (answer) callback(answer);
     };
     $("retry").onclick = retry;
+    const other = document.createElement("button");
+    other.textContent = localMode
+      ? "Usar voz del navegador"
+      : "Usar voz en el teléfono (40 MB)";
+    other.onclick = localMode
+      ? () => {
+          localStorage.setItem("voz-local", "no");
+          retry();
+        }
+      : useLocal;
+    $("retry").after(other);
     $("cancel").onclick = cancel;
+  }
+  function useLocal() {
+    localStorage.setItem("voz-local", "si");
+    localMode = true;
+    local();
+  }
+  function local() {
+    if (!localModel) {
+      show(
+        "Preparando la voz",
+        '<p>El reconocimiento en español se prepara en este dispositivo. La primera descarga es de unos 40 MB.</p><progress aria-label="Preparando la voz"></progress><button id="cancel">Volver</button>',
+      );
+      const pending = $("cancel");
+      pending.onclick = cancel;
+      preparar()
+        .then((model) => {
+          localModel = model;
+          if (!modal.open || $("cancel") !== pending) return;
+          show(
+            "Voz lista",
+            "<p>" +
+              esc(question) +
+              '</p><button id="speakNow" class="yellow">@Mic Responder</button><button id="cancel">Volver</button>',
+            question,
+          );
+          $("speakNow").onclick = local;
+          $("cancel").onclick = cancel;
+        })
+        .catch(() => {
+          if (modal.open && $("cancel") === pending) recover("model");
+        });
+      return;
+    }
+    show(
+      "Abriendo el micrófono…",
+      "<p>" +
+        esc(question) +
+        '</p><meter id="level" min="0" max="1" value="0" aria-label="Nivel de audio"></meter><p id="live" class="hint" aria-live="polite">Espera un momento…</p><button class="yes" id="finish" disabled>Terminé</button><button id="keyboard">@Pencil Dictar con el teclado</button><button id="cancel">Cancelar</button>',
+    );
+    const heading = $("body").querySelector("h2");
+    const active = capturar(localModel, {
+      estado(label) {
+        heading.textContent = label;
+        $("finish").disabled = label !== "Hay sonido";
+        if (label === "Habla ahora")
+          $("live").textContent = "La barra se mueve cuando hay sonido.";
+        if (label === "Hay sonido") $("live").textContent = "Reconociendo…";
+      },
+      nivel(v) {
+        $("level").value = v;
+      },
+      texto(s) {
+        $("live").textContent = s;
+      },
+      terminado(s) {
+        rec = null;
+        callback(s);
+      },
+      error(code, s) {
+        rec = null;
+        recover(code, s);
+      },
+    });
+    if ($("level")) {
+      rec = active;
+      $("finish").onclick = active.finish;
+      $("cancel").onclick = cancel;
+      $("keyboard").onclick = () => {
+        recover("keyboard");
+        $("dictated").focus();
+      };
+    }
+  }
+  if (localMode) return local();
+
+  if (!preference && (appleMobile || !Voice)) {
+    show(
+      "Voz en español",
+      '<p>El teléfono puede reconocer tu voz sin enviar el audio. Descarga unos 40 MB la primera vez. Si puedes, usa wifi.</p><button id="useLocal" class="yellow">@Mic Preparar voz en el teléfono</button><button id="useBrowser">Seguir sin descargar</button><button id="cancel">Volver</button>',
+    );
+    $("useLocal").onclick = useLocal;
+    $("useBrowser").onclick = () => {
+      localStorage.setItem("voz-local", "no");
+      retry();
+    };
+    $("cancel").onclick = cancel;
+    return;
   }
   if (!Voice) return recover("unavailable");
   const wasSpeaking =
@@ -533,7 +645,7 @@ function listen(callback = processText, back, prompt) {
     if (rec !== turn || ready || ended || stopping) return;
     ready = true;
     $("body").querySelector("h2").textContent = "Habla ahora";
-    $("live").textContent = "Te escucho…";
+    $("live").textContent = "Di tu respuesta. Aquí aparecerá el texto.";
     $("finish").disabled = false;
   }
   r.onstart = listening;
@@ -676,7 +788,7 @@ $("help").onclick = () => {
     "Cómo anotar",
     "<p>" +
       msg +
-      '</p><p class="hint">Tengo 30 pollos.<br>Compré 20 pollitos por 20 mil.<br>Gasté 8 mil en comida.<br>Vendí 3 pollos por 30 mil.<br>Se murieron dos pollos.<br>¿Cuántos pollos tengo?<br>Deshaz lo último.</p><small>Anota montos ya pagados en bolívares (VES). El navegador puede enviar la voz a su servicio de dictado. No guardamos el audio.</small><button id="try" class="yes">@Mic Hablar</button>',
+      '</p><p class="hint">Tengo 30 pollos.<br>Compré 20 pollitos por 20 mil.<br>Gasté 8 mil en comida.<br>Vendí 3 pollos por 30 mil.<br>Se murieron dos pollos.<br>¿Cuántos pollos tengo?<br>Deshaz lo último.</p><small>Anota montos ya pagados en bolívares (VES). Con voz local, el audio se procesa en el teléfono. El dictado del navegador o del teclado puede usar servicios externos. La app no guarda grabaciones.</small><button id="try" class="yes">@Mic Hablar</button>',
     msg,
   );
   $("try").onclick = () => listen();
@@ -695,8 +807,21 @@ $("settings").onclick = $("status").onclick = () => {
       (legacy
         ? '<button id="import">Copiar notas anteriores a esta cuenta</button>'
         : "") +
-      '<button id="download">Descargar respaldo</button><button id="logout">Cerrar sesión</button><p id="exitMsg" role="status"></p>',
+      '<button id="mode"></button><button id="download">Descargar respaldo</button><button id="logout">Cerrar sesión</button><p id="exitMsg" role="status"></p>',
   );
+  const enabled = localStorage.getItem("voz-local") === "si";
+  $("mode").textContent = enabled
+    ? "Usar voz del navegador"
+    : "Activar voz en el teléfono (40 MB)";
+  $("mode").onclick = () => {
+    localStorage.setItem("voz-local", enabled ? "no" : "si");
+    message(
+      "Voz",
+      enabled
+        ? "Usarás el dictado del navegador."
+        : "La próxima vez que hables, se preparará la voz en español. Usa wifi para la primera descarga.",
+    );
+  };
   $("download").onclick = () => {
     const a = document.createElement("a");
     a.download = "mis-pollos.json";

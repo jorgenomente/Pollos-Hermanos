@@ -1,0 +1,136 @@
+import fs from "node:fs";
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+const browser = process.env.WEBKIT
+  ? await webkit.launch({ timeout: 20000 })
+  : await chromium.launch({ channel: "chrome" });
+try {
+  console.log("Browser", browser.version());
+  const p = await browser.newPage({
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 Version/18.4 Mobile/15E148 Safari/604.1",
+    viewport: { width: 375, height: 760 },
+    serviceWorkers: "block",
+  });
+  p.setDefaultTimeout(5000);
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  const records = [];
+  await p.route("https://*.supabase.co/**", (route) => {
+    const r = route.request();
+    if (r.url().includes("/auth/v1/token"))
+      return route.fulfill({
+        json: {
+          access_token: "fake-local-voice-test",
+          refresh_token: "fake",
+          expires_in: 3600,
+          token_type: "bearer",
+          user: { id: "fake-user", email: "simulated@example.invalid" },
+        },
+      });
+    if (r.method() === "GET" || r.method() === "HEAD")
+      return route.fulfill({ json: records });
+    if (r.method() === "POST" && r.url().includes("/rest/v1/movimientos")) {
+      records.push(...[r.postDataJSON()].flat());
+      return route.fulfill({ status: 201, body: "" });
+    }
+    errors.push(r.method());
+    return route.abort();
+  });
+
+  p.on("console", (m) => {
+    if (["warning", "error"].includes(m.type()))
+      console.log(m.text().slice(0, 260));
+  });
+  p.on("pageerror", (e) => console.error(e.message));
+  p.on("requestfailed", (r) => console.error(r.url().slice(0, 110)));
+  p.on("response", (r) => {
+    if (r.url().includes("es-042")) console.log("Model", r.status());
+  });
+  const url = process.argv[2] || "http://127.0.0.1:4187";
+  if (url.includes("127.0.0.1"))
+    await p.route(url + "/", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: {
+          ...response.headers(),
+          "Content-Security-Policy": JSON.parse(fs.readFileSync("vercel.json"))
+            .headers[1].headers[0].value,
+        },
+      });
+    });
+  await p.addInitScript(() => {
+    if (window.speechSynthesis) window.speechSynthesis.speak = () => {};
+    const fakeStream = async () => {
+      const ctx = new AudioContext();
+      const dst = ctx.createMediaStreamDestination();
+      const src = ctx.createBufferSource();
+      src.buffer = await ctx.decodeAudioData(
+        Uint8Array.from(atob(window.audio), (c) => c.charCodeAt(0)).buffer,
+      );
+      if (window.silence)
+        for (let i = 0; i < src.buffer.numberOfChannels; i++)
+          src.buffer.getChannelData(i).fill(0);
+      src.connect(dst);
+      await ctx.resume();
+      src.start(ctx.currentTime + 0.35);
+      src.onended = () => ctx.close();
+      return dst.stream;
+    };
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: { getUserMedia: fakeStream },
+    });
+  });
+  await p.goto(url);
+  await p.fill("#email", "simulated@example.invalid");
+  await p.fill("#pass", "fake-test");
+  await p.click("#enter");
+  await p.click("#begin");
+  assert(
+    await p.evaluate(
+      () => navigator.mediaDevices.getUserMedia.name === "fakeStream",
+    ),
+  );
+  await p.click("#answer");
+  await p.click("#useLocal");
+  await p.waitForSelector("#speakNow, #dictated", { timeout: 70000 });
+  console.log(await p.innerText("#body"));
+  for (const [i, file] of [
+    "ph42",
+    "ph5000",
+    "phstock",
+    "phfood",
+    "phunknown",
+  ].entries()) {
+    await p.evaluate(
+      (s) => (window.audio = s),
+      fs.readFileSync("/tmp/" + file + ".wav").toString("base64"),
+    );
+    await p.click(i ? "#answer" : "#speakNow");
+    await p.waitForSelector("#level", { state: "hidden", timeout: 26000 });
+    console.log(file, await p.innerText("#body"));
+    if (await p.isVisible("#dictated")) {
+      console.log("partial", await p.inputValue("#dictated"));
+      break;
+    }
+  }
+  const review = await p.innerText("#body");
+  for (const phrase of [
+    "42 pollos",
+    "5.000 VES",
+    "2 sacos",
+    "8.000 VES",
+    "Sin dato",
+  ])
+    assert(review.includes(phrase), review);
+  await p.click('[data-step="1"]');
+  await p.evaluate(() => (window.silence = true));
+  await p.click("#answer");
+  await p.waitForSelector("#dictated", { timeout: 18000 });
+  assert.match(await p.innerText("#body"), /No entró suficiente sonido/);
+  console.log("OK silencio y cinco respuestas");
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}
