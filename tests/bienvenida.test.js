@@ -53,3 +53,15 @@ test("Distingue cero de un dato desconocido", () => {
   assert.equal(valor(1, null), "Sin dato");
   assert.equal(valor(1, 0), "0 VES");
 });
+test("Conteo hablado con repetición", () => {
+  for (const phrase of [
+    "42",
+    "cuarenta y dos",
+    "tengo 42 pollos",
+    "tengo cuarenta y dos pollos",
+    "42, tengo 42 pollos",
+  ])
+    assert.equal(respuesta(0, phrase), 42);
+  assert.throws(() => respuesta(0, "42, tengo 43 pollos"));
+  assert.throws(() => respuesta(0, "42 pollos y 42 pollitos"));
+});

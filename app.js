@@ -397,57 +397,137 @@ function fallback(error, s = "") {
   $("retry").onclick = () => listen();
   $("write").onclick = () => manual();
 }
-function listen(callback = processText, back, prompt, failed) {
+let recognitionLanguage = "es-VE";
+function listen(callback = processText, back, prompt) {
   const Voice = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Voice && failed) return failed();
-  if (!Voice)
-    return back
-      ? back()
-      : fallback(
-          "Este navegador no reconoce la voz. Prueba con Chrome en Android o anota a mano.",
-        );
+  const question =
+    prompt ||
+    (back
+      ? "Di sí o no."
+      : "Por ejemplo, “compré veinte pollitos por veinte mil”.");
+  const cancel = back || close;
+  const errors = {
+    unavailable: "Este navegador no ofrece reconocimiento de voz.",
+    "not-allowed":
+      "El navegador no dio acceso a la voz. Revisa el permiso del micrófono.",
+    "service-not-allowed": "El navegador bloqueó el servicio de voz.",
+    "audio-capture":
+      "El teléfono no pudo captar audio. Cierra otras aplicaciones que usen el micrófono.",
+    "language-not-supported":
+      "Este dictado no admite el idioma seleccionado. Prueba otra vez con otra variante de español.",
+    "no-speech":
+      "No se detectó voz. Espera a ver «Habla ahora» antes de responder.",
+    network: "No se pudo conectar al servicio de voz. Revisa internet.",
+    aborted: "Se interrumpió el dictado.",
+    empty: "El teléfono no devolvió palabras. Prueba el micrófono del teclado.",
+    early: "El micrófono aún no estaba listo. Espera a ver «Habla ahora».",
+    start: "No se pudo iniciar el dictado. Prueba el micrófono del teclado.",
+  };
+  function retry() {
+    listen(callback, back, prompt);
+  }
+  function recover(code, partial = "") {
+    if (
+      [
+        "empty",
+        "language-not-supported",
+        "service-not-allowed",
+        "no-speech",
+      ].includes(code)
+    )
+      recognitionLanguage = recognitionLanguage === "es-VE" ? "es-ES" : "es-VE";
+    const msg = partial
+      ? "Esto fue lo que alcancé a entender. Revisa la respuesta."
+      : errors[code] || errors.empty;
+    show(
+      partial ? "¿Está bien?" : "Prueba otra vez",
+      '<p role="status">' +
+        msg +
+        '</p><form id="dictation"><label>' +
+        esc(question) +
+        '<input id="dictated" type="text" maxlength="180" autocomplete="off" required placeholder="Toca aquí para dictar"></label>' +
+        '<small>Puedes tocar el micrófono del teclado o escribir.</small><button class="yes">Continuar</button></form>' +
+        '<button id="retry" class="yellow">@Mic Volver a hablar</button><button id="cancel">Volver</button>',
+      msg,
+    );
+    $("dictated").value = partial;
+    $("dictated").onfocus = () => window.speechSynthesis?.cancel();
+    $("dictation").onsubmit = (e) => {
+      e.preventDefault();
+      const answer = $("dictated").value.trim();
+      if (answer) callback(answer);
+    };
+    $("retry").onclick = retry;
+    $("cancel").onclick = cancel;
+  }
+  if (!Voice) return recover("unavailable");
   show(
-    "Te escucho…",
+    "Preparando el micrófono…",
     "<p>" +
-      (back
-        ? prompt || "Di sí o no."
-        : "Por ejemplo, “compré veinte pollitos por veinte mil”.") +
-      '</p><button class="yes" id="finish">Terminé</button><button id="cancel">Cancelar</button>',
+      esc(question) +
+      '</p><p id="live" aria-live="polite" class="hint">Espera un momento…</p><button class="yes" id="finish" disabled>Terminé</button><button id="cancel">Cancelar</button>',
   );
-  const r = (rec = new Voice());
-  r.lang = "es-VE";
-  r.interimResults = false;
-  $("cancel").onclick = back || close;
-  $("finish").onclick = () => r.stop();
+  let r;
+  try {
+    r = new Voice();
+  } catch {
+    return recover("start");
+  }
+  rec = r;
+  r.lang = recognitionLanguage;
+  r.interimResults = true;
+  let partial = "",
+    ready = false;
+  const timer = setTimeout(() => finish(ready ? "no-speech" : "start"), 20000);
+  function finish(code, answer) {
+    if (rec !== r) return;
+    clearTimeout(timer);
+    rec = null;
+    try {
+      r.abort();
+    } catch {}
+    if (answer) callback(answer);
+    else recover(code, partial);
+  }
+  function listening() {
+    if (rec !== r || ready) return;
+    ready = true;
+    $("body").querySelector("h2").textContent = "Habla ahora";
+    $("live").textContent = "Te escucho…";
+    $("finish").disabled = false;
+  }
+  r.onstart = listening;
+  r.onaudiostart = listening;
+  $("cancel").onclick = cancel;
+  $("finish").onclick = () => {
+    $("finish").disabled = true;
+    $("body").querySelector("h2").textContent = "Un momento…";
+    try {
+      r.stop();
+    } catch {
+      finish("aborted");
+    }
+  };
   r.onresult = (e) => {
-    if (rec === r) {
-      rec = null;
-      callback(e.results[0][0].transcript);
-    }
+    if (rec !== r) return;
+    listening();
+    const parts = Array.from(e.results);
+    const text = parts
+      .map((x) => x[0]?.transcript?.trim())
+      .filter(Boolean)
+      .join(" ");
+    if (!text) return;
+    partial = text;
+    $("live").textContent = text;
+    if (parts.every((x) => x.isFinal !== false)) finish(null, text);
   };
-  r.onerror = (e) => {
-    if (rec === r) {
-      rec = null;
-      if (failed) return failed();
-      if (back) return back();
-      fallback(
-        e.error === "not-allowed"
-          ? "Permite el micrófono en el navegador."
-          : "No pude escuchar bien. Revisa la conexión y vuelve a hablar.",
-      );
-    }
-  };
-  r.onend = () => {
-    if (rec === r) {
-      rec = null;
-      if (failed) return failed();
-      back ? back() : fallback("No escuché nada. Inténtalo otra vez.");
-    }
-  };
+  r.onerror = (e) => finish(e.error);
+  r.onnomatch = () => finish("empty");
+  r.onend = () => finish(ready ? "empty" : "early");
   try {
     r.start();
   } catch {
-    r.onerror({});
+    finish("start");
   }
 }
 function manual(tipo = t.comprados ? "venta" : "inicio") {

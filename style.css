@@ -491,3 +491,13 @@ dialog .yellow {
   display: block;
   margin: 4px 0 12px;
 }
+#finish:disabled {
+  opacity: 0.55;
+}
+#live {
+  font-size: 24px;
+}
+#dictation small {
+  display: block;
+  margin: 8px 0;
+}

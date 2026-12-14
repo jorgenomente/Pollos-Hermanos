@@ -61,6 +61,13 @@ export function respuesta(i, raw) {
   const mitad = /\bmedi[oa]\b/.test(a);
   const nums = a.match(/\d+(?:\.\d+)?/g) || [];
   if (mitad && i === 2 && !nums.length) nums.push("0");
+  if (
+    i === 0 &&
+    nums.length === 2 &&
+    nums[0] === nums[1] &&
+    /^\d+ (?:tengo|hay) \d+ (?:pollos?|pollitos?)$/.test(a)
+  )
+    nums.pop();
   if (nums.length !== 1 || /\.\d{3}/.test(nums[0]) || (mitad && i !== 2))
     fail();
   let n = Number(nums[0]);
@@ -169,13 +176,7 @@ export function guia({ show, say, listen, close, save, owner, legacy }) {
         paso(i, e.message);
       }
     }
-    $("answer").onclick = () =>
-      listen(
-        parse,
-        () => paso(i),
-        q,
-        () => paso(i, "No pude escucharte. Puedes anotar a mano."),
-      );
+    $("answer").onclick = () => listen(parse, () => paso(i), q);
     $("skip").onclick = () => aceptar(null);
     $("again").onclick = () => say(q);
     if ($("prev")) $("prev").onclick = () => (editar ? revisar() : paso(i - 1));
@@ -239,7 +240,6 @@ export function guia({ show, say, listen, close, save, owner, legacy }) {
         },
         () => revisar(),
         "Di sí o no.",
-        () => revisar("No te escuché. Puedes tocar Guardar."),
       );
     $("saveStart").onclick = guardar;
   }
