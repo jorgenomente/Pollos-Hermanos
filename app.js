@@ -221,6 +221,7 @@ function say(s) {
   speechSynthesis.speak(u);
 }
 function show(title, content, speech) {
+  $("close").onclick = close;
   stop();
   $("body").innerHTML = html("<h2>" + esc(title) + "</h2>" + content);
   if (!modal.open) modal.showModal();
@@ -494,7 +495,6 @@ function listen(callback = processText, back, prompt) {
     model:
       "No se pudo preparar la voz en este teléfono. Revisa la conexión y el espacio libre.",
     local: "No se pudo procesar el audio. Repite la frase o usa el teclado.",
-    keyboard: "Toca el micrófono del teclado o escribe tu respuesta.",
     unavailable: "Este navegador no ofrece reconocimiento de voz.",
     "not-allowed":
       "El navegador no dio acceso a la voz. Revisa el permiso del micrófono.",
@@ -511,8 +511,48 @@ function listen(callback = processText, back, prompt) {
     early: "El micrófono aún no estaba listo. Espera a ver «Habla ahora».",
     start: "No se pudo iniciar el dictado. Prueba el micrófono del teclado.",
   };
-  function retry() {
-    listen(callback, back, prompt);
+  const wasSpeaking =
+    window.speechSynthesis?.speaking || window.speechSynthesis?.pending;
+  show(
+    "Preparando el micrófono…",
+    '<p id="voicePrompt">' +
+      esc(question) +
+      '</p><form id="dictation"><label class="voiceField"><span id="voiceIcon" aria-hidden="true">@Mic</span>' +
+      '<textarea id="live" rows="3" maxlength="180" aria-label="Tu respuesta" aria-describedby="voicePrompt" placeholder="Habla o toca para escribir"></textarea></label>' +
+      '<p id="voiceError" role="status" hidden></p><button class="yes" id="finish" disabled>Terminé</button></form>',
+  );
+  $("close").onclick = cancel;
+  const heading = $("body").querySelector("h2");
+  const field = $("live"),
+    icon = $("voiceIcon"),
+    done = $("finish");
+  let manual = false;
+  function edit() {
+    stop();
+    manual = true;
+    heading.textContent = "Tu respuesta";
+    icon.hidden = true;
+    field.id = "dictated";
+    done.disabled = !field.value.trim();
+    done.textContent = "Continuar";
+    done.onclick = null;
+    done.type = "submit";
+  }
+  field.onfocus = field.oninput = edit;
+  done.type = "button";
+  $("dictation").onsubmit = (event) => {
+    event.preventDefault();
+    const answer = field.value.trim();
+    if (manual && answer) callback(answer);
+  };
+  function draft(text) {
+    if (manual) return;
+    field.value = text;
+    field.scrollTop = field.scrollHeight;
+  }
+  function state(label, listening) {
+    heading.textContent = label;
+    icon.classList.toggle("listening", listening);
   }
   function recover(code, partial = "") {
     if (
@@ -526,55 +566,33 @@ function listen(callback = processText, back, prompt) {
     )
       recognitionLanguage = recognitionLanguage === "es-VE" ? "es-ES" : "es-VE";
     const msg = partial
-      ? "Esto fue lo que alcancé a entender. Revisa la respuesta."
+      ? "Revisa lo que escuché."
       : errors[code] || errors.empty;
-    show(
-      partial
-        ? "¿Está bien?"
-        : code === "keyboard"
-          ? "Tu respuesta"
-          : "Prueba otra vez",
-      '<p role="status">' +
-        msg +
-        '</p><form id="dictation"><label>' +
-        esc(question) +
-        '<input id="dictated" type="text" maxlength="180" autocomplete="off" required placeholder="Toca aquí para dictar"></label>' +
-        '<small>Puedes tocar el micrófono del teclado o escribir.</small><button class="yes">Continuar</button></form>' +
-        '<button id="retry" class="yellow">@Mic Volver a hablar</button><button id="cancel">Volver</button>',
-      code === "keyboard" ? null : msg,
+    field.value = partial;
+    edit();
+    const notice = $("voiceError");
+    notice.hidden = false;
+    notice.textContent = msg;
+    $("body").insertAdjacentHTML(
+      "beforeend",
+      html('<button id="retry">@Mic Volver a hablar</button>'),
     );
-    $("dictated").value = partial;
-    $("dictated").onfocus = () => window.speechSynthesis?.cancel();
-    $("dictation").onsubmit = (e) => {
-      e.preventDefault();
-      const answer = $("dictated").value.trim();
-      if (answer) callback(answer);
-    };
-    $("retry").onclick = retry;
-    $("cancel").onclick = cancel;
+    $("retry").onclick = () => listen(callback, back, prompt);
+    say(msg);
   }
-  function local() {
-    show(
-      "Abriendo el micrófono…",
-      "<p>" +
-        esc(question) +
-        '</p><meter id="level" min="0" max="1" value="0" aria-label="Nivel de audio"></meter><p id="live" class="hint" aria-live="polite">Espera un momento…</p><button class="yes" id="finish" disabled>Terminé</button><button id="keyboard">@Pencil Dictar con el teclado</button><button id="cancel">Cancelar</button>',
-    );
-    const heading = $("body").querySelector("h2");
+  if (localMode) {
     const active = capturar(preparar(), {
       estado(label) {
-        heading.textContent = label;
-        $("finish").disabled = label !== "Hay sonido";
-        if (label === "Habla ahora")
-          $("live").textContent = "La barra se mueve cuando hay sonido.";
-        if (label === "Hay sonido") $("live").textContent = "Reconociendo…";
+        state(
+          label === "Hay sonido" ? "Habla ahora" : label,
+          label === "Habla ahora" || label === "Hay sonido",
+        );
+        done.disabled = label !== "Hay sonido";
       },
       nivel(v) {
-        $("level").value = v;
+        icon.style.setProperty("--volume", v.toFixed(2));
       },
-      texto(s) {
-        $("live").textContent = s;
-      },
+      texto: draft,
       terminado(s) {
         rec = null;
         callback(s);
@@ -584,27 +602,13 @@ function listen(callback = processText, back, prompt) {
         recover(code, s);
       },
     });
-    if ($("level")) {
+    if (!manual) {
       rec = active;
-      $("finish").onclick = active.finish;
-      $("cancel").onclick = cancel;
-      $("keyboard").onclick = () => {
-        recover("keyboard");
-        $("dictated").focus();
-      };
+      done.onclick = active.finish;
     }
+    return;
   }
-  if (localMode) return local();
-
   if (!Voice) return recover("unavailable");
-  const wasSpeaking =
-    window.speechSynthesis?.speaking || window.speechSynthesis?.pending;
-  show(
-    "Preparando el micrófono…",
-    "<p>" +
-      esc(question) +
-      '</p><p id="live" aria-live="polite" class="hint">Espera un momento…</p><button class="yes" id="finish" disabled>Terminé</button><button id="keyboard">@Pencil Dictar con el teclado</button><button id="cancel">Cancelar</button>',
-  );
   let r;
   try {
     r = new Voice();
@@ -650,7 +654,7 @@ function listen(callback = processText, back, prompt) {
     if (rec !== turn || stopping || ended) return;
     stopping = true;
     $("finish").disabled = true;
-    $("body").querySelector("h2").textContent = "Un momento…";
+    state("Un momento…", false);
     // stop permite recibir la última frase. abort solo cancela o libera un turno bloqueado.
     after(1500);
     try {
@@ -662,19 +666,12 @@ function listen(callback = processText, back, prompt) {
   function listening() {
     if (rec !== turn || ready || ended || stopping) return;
     ready = true;
-    $("body").querySelector("h2").textContent = "Habla ahora";
-    $("live").textContent = "Di tu respuesta. Aquí aparecerá el texto.";
+    state("Habla ahora", true);
     $("finish").disabled = false;
   }
   r.onstart = listening;
   r.onaudiostart = listening;
-  $("cancel").onclick = cancel;
-  $("finish").onclick = finish;
-  $("keyboard").onclick = () => {
-    release(true);
-    recover("keyboard", partial);
-    $("dictated").focus();
-  };
+  done.onclick = finish;
   r.onresult = (e) => {
     if (rec !== turn) return;
     listening();
@@ -685,7 +682,7 @@ function listen(callback = processText, back, prompt) {
       .join(" ");
     if (!text) return;
     partial = text;
-    $("live").textContent = text;
+    draft(text);
     if (parts.every((x) => x.isFinal !== false)) {
       finalText = text;
       if (ended) after(160);
@@ -701,6 +698,7 @@ function listen(callback = processText, back, prompt) {
   r.onend = () => {
     if (rec !== turn) return;
     ended = true;
+    state("Un momento…", false);
     clearTimeout(deadline);
     // Algunos navegadores terminan antes de entregar la transcripción.
     after(finalText ? 180 : 420);

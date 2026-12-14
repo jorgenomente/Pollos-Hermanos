@@ -85,7 +85,7 @@ try {
   await start();
   assert.equal(await p.evaluate(() => window.engine.lang), "es-ES");
   await p.evaluate(() => window.engine.emit("tengo 42 pollos", false));
-  assert.equal(await p.innerText("#live"), "tengo 42 pollos");
+  assert.equal(await p.inputValue("#live"), "tengo 42 pollos");
   await p.click("#finish");
   assert.equal(await p.inputValue("#dictated"), "tengo 42 pollos");
   await p.click("#dictation button");
@@ -123,7 +123,7 @@ try {
       },
       { text, late },
     );
-    assert.equal(await p.innerText("#live"), text);
+    assert.equal(await p.inputValue("#live"), text);
     await p.waitForSelector("#live", { state: "hidden" });
   }
   await voice("#answer", "cinco mil bolívares", true);
@@ -149,9 +149,19 @@ try {
   await voice("#mic", "cuántos pollos tengo");
   assert.match(await p.innerText("#body"), /40 pollos/);
   await p.click("#ok");
+  const prevTurn = await p.evaluate(() => window.turns);
   await p.click("#mic");
-  await p.click("#keyboard");
+  await p.waitForFunction((n) => window.turns > n, prevTurn);
+  await p.evaluate(() => window.engine.onstart());
+  assert.equal(await p.inputValue("#live"), "");
+  assert.equal(await p.locator("#keyboard, #cancel, meter").count(), 0);
+  await p.screenshot({ path: "/tmp/ph-escucha.png" });
+  await p.evaluate(() => window.engine.emit("gasté doscientos", false));
+  await p.click("#live");
+  assert.equal(await p.inputValue("#dictated"), "gasté doscientos");
   await p.fill("#dictated", "gasté cien en comida");
+  await p.evaluate(() => window.engine.emit("mil", true));
+  assert.equal(await p.inputValue("#dictated"), "gasté cien en comida");
   await p.click("#dictation button");
   await p.click("#close");
   assert.equal(await p.innerText("#gastos"), "13.000 VES");

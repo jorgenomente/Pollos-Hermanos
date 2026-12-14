@@ -123,9 +123,9 @@ try {
       fs.readFileSync("/tmp/" + file + ".wav").toString("base64"),
     );
     await p.click("#answer");
-    await p.waitForSelector("#level");
+    await p.waitForSelector("#live");
     assert(!(await p.isVisible("#useLocal")));
-    await p.waitForSelector("#level", { state: "hidden", timeout: 26000 });
+    await p.waitForSelector("#live", { state: "hidden", timeout: 26000 });
     console.log(file, await p.innerText("#body"));
     if (await p.isVisible("#dictated")) {
       console.log("partial", await p.inputValue("#dictated"));
