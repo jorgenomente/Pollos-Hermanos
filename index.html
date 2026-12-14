@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pollos Hermanos</title>
+    <link rel="icon" href="/gallina.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#fbfaf3" />
+  </head>
+  <body>
+    <header>
+      <img src="/gallina.svg" alt="" />
+      <h1>Pollos Hermanos</h1>
+      <button id="help" aria-label="Ayuda">@CircleHelp</button
+      ><button id="settings" aria-label="Cuenta y respaldo">@Settings</button>
+    </header>
+    <main>
+      <section>
+        <div class="campo">
+          <strong id="aves">0</strong><b>Pollos vivos</b
+          ><img src="/gallina.svg" alt="" />
+        </div>
+        <div class="pair">
+          <article>
+            @ArrowDownLeft Entradas<strong id="ventas">0</strong>
+          </article>
+          <article>@ArrowUpRight Gastos<strong id="gastos">0</strong></article>
+        </div>
+        <button id="mic">@Mic Toca y habla</button>
+        <div class="pair">
+          <button id="hear">@Volume2 Escuchar</button
+          ><button id="manual">@Pencil Anotar</button>
+        </div>
+      </section>
+      <section class="book">
+        <h2>Mis cuentas</h2>
+        <div class="line">Entradas menos gastos<strong id="net"></strong></div>
+        <button id="details">Ver resumen @ChevronRight</button>
+        <h2>Mis anotaciones</h2>
+        <div id="history"></div>
+      </section>
+    </main>
+    <footer><button id="status"></button></footer>
+    <dialog>
+      <button id="close" aria-label="Cerrar">@X</button>
+      <div id="body"></div>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

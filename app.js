@@ -1,0 +1,488 @@
+import "./style.css";
+import {
+  createElement,
+  CircleHelp,
+  Settings,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Mic,
+  Volume2,
+  Pencil,
+  ChevronRight,
+  X,
+  Check,
+  Cloud,
+  Smartphone,
+  Undo2,
+} from "lucide";
+import { fmt, normal, labels, total, interpretar, validar } from "./libro";
+import { user, rows, save, start, status, db, importLocal } from "./storage";
+const icons = {
+  CircleHelp,
+  Settings,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Mic,
+  Volume2,
+  Pencil,
+  ChevronRight,
+  X,
+  Check,
+  Cloud,
+  Smartphone,
+  Undo2,
+};
+const html = (s) =>
+  s.replace(/@(\w+)/g, (m, k) =>
+    Object.hasOwn(icons, k) ? createElement(icons[k]).outerHTML : m,
+  );
+const $ = (s) => document.getElementById(s);
+const esc = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("@", "&#64;");
+document.body.innerHTML = html(document.body.innerHTML);
+const modal = document.querySelector("dialog");
+let t,
+  rec,
+  more = false;
+const money = (n) => fmt(n / 100);
+const describe = (d) =>
+  [
+    labels[d.tipo],
+    d.cantidad && d.cantidad + " pollo" + (d.cantidad === 1 ? "" : "s"),
+    d.sacos && d.sacos + " sacos",
+    d.kg && fmt(d.kg) + " kilos en total",
+    d.monto && money(d.monto) + " en total",
+    d.nota,
+  ]
+    .filter(Boolean)
+    .join(". ");
+const date = (r) =>
+  new Date(r.fecha).toLocaleString("es-VE", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+function render() {
+  t = total(rows);
+  $("aves").textContent = fmt(t.aves);
+  for (let k of ["ventas", "gastos"]) $(k).textContent = money(t[k]);
+  $("net").textContent = money(t.ventas - t.gastos);
+  $("status").innerHTML = html((user ? "@Cloud " : "@Smartphone ") + status);
+  $("history").innerHTML = t.list.length
+    ? t.list
+        .slice(0, more ? undefined : 4)
+        .map((r, i) => {
+          const d = r.datos;
+          return (
+            '<button class="row" data-index="' +
+            i +
+            '"><span>' +
+            esc(labels[d.tipo]) +
+            "<small>" +
+            date(r) +
+            "</small></span><span>" +
+            esc(
+              d.monto
+                ? (d.tipo === "venta" ? "+" : "−") + money(d.monto)
+                : d.cantidad + " aves",
+            ) +
+            "</span></button>"
+          );
+        })
+        .join("") +
+      (t.list.length > 4
+        ? '<button id="more">' +
+          (more ? "Ver menos" : "Ver todas") +
+          "</button>"
+        : "")
+    : '<img src="/gallina.svg" alt=""><p>¿Cuántos pollos tienes?</p><button class="yellow" id="first">Anotar mis pollos</button>';
+  if ($("more"))
+    $("more").onclick = () => {
+      more = !more;
+      render();
+    };
+  if ($("first")) $("first").onclick = () => manual("inicio");
+  document
+    .querySelectorAll(".row")
+    .forEach((b) => (b.onclick = () => detail(t.list[+b.dataset.index])));
+}
+function stop() {
+  let old = rec;
+  rec = null;
+  old?.abort();
+  window.speechSynthesis?.cancel();
+}
+function say(s) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(s);
+  u.lang = "es-VE";
+  u.rate = 0.9;
+  speechSynthesis.speak(u);
+}
+function show(title, content, speech) {
+  stop();
+  $("body").innerHTML = html("<h2>" + esc(title) + "</h2>" + content);
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+  if (speech) say(speech);
+}
+function close() {
+  stop();
+  modal.close();
+}
+$("close").onclick = close;
+modal.oncancel = stop;
+function message(title, msg) {
+  show(
+    title,
+    "<p>" +
+      esc(msg) +
+      '</p><button id="again">@Volume2 Repetir</button><button class="yes" id="ok">Entendido</button>',
+    msg,
+  );
+  $("again").onclick = () => say(msg);
+  $("ok").onclick = close;
+}
+function summary() {
+  let net = t.ventas - t.gastos;
+  return (
+    "Tienes " +
+    t.aves +
+    " pollos vivos. Has vendido " +
+    t.vendidos +
+    " y han muerto " +
+    t.muertos +
+    ". Entraron " +
+    money(t.ventas) +
+    " y gastaste " +
+    money(t.gastos) +
+    ", de los cuales " +
+    money(t.comida) +
+    " fueron en alimento. " +
+    (net >= 0
+      ? "Entraron " + money(net) + " más de lo que gastaste."
+      : "Gastaste " + money(-net) + " más de lo que entró.")
+  );
+}
+function details() {
+  const msg = summary();
+  show(
+    "Resumen total",
+    "<p>" +
+      msg +
+      "</p>" +
+      (t.comprados
+        ? "<p>Compra de alimento por ave ingresada, en promedio: " +
+          money(Math.round(t.comida / t.comprados)) +
+          ".</p>"
+        : "") +
+      '<small>Incluye todo lo anotado. El dinero que entró menos lo que pagaste puede ser distinto de la ganancia. El alimento comprado puede quedar para después.</small><button id="read" class="yes">@Volume2 Escuchar</button>',
+  );
+  $("read").onclick = () => say(msg);
+}
+function detail(r) {
+  const msg = describe(r.datos);
+  show(
+    "Anotación",
+    "<small>" +
+      date(r) +
+      "</small><p>" +
+      esc(msg) +
+      '</p><button id="undo">@Undo2 Anular anotación</button>',
+    msg,
+  );
+  $("undo").onclick = () => confirmar({ anula: r.id }, msg);
+}
+function confirmar(d, msg = describe(d)) {
+  const question =
+    (d.anula ? "¿Anulo esta anotación? " : "¿Guardo esto? ") + msg;
+  show(
+    d.anula ? "¿Anular?" : "¿Está bien?",
+    '<p class="hint">' +
+      esc(msg) +
+      '</p><button id="yes" class="yes">@Check ' +
+      (d.anula ? "Sí, anular" : "Sí, guardar") +
+      '</button><button id="cancel">@X Cancelar</button><button id="reply">@Mic Responder por voz</button><button id="repeat">@Volume2 Repetir</button>',
+    question,
+  );
+  $("repeat").onclick = () => say(question);
+  $("cancel").onclick = close;
+  $("reply").onclick = () =>
+    listen(
+      (s) => {
+        if (/^(si|correcto|guardar|guarda|esta bien|dale)$/.test(normal(s)))
+          commit();
+        else if (/^(no|cancelar|cancela)$/.test(normal(s))) {
+          close();
+          say("Cancelado");
+        } else confirmar(d, msg);
+      },
+      () => confirmar(d, msg),
+    );
+  $("yes").onclick = commit;
+  function commit() {
+    const error = d.anula
+      ? !t.list.some((r) => r.id === d.anula) ||
+        total([...rows, { datos: d }]).aves < 0
+        ? "Revisa primero las ventas y las bajas asociadas."
+        : ""
+      : validar(d, t);
+    if (error) return message("Revisar", error);
+    try {
+      save(d);
+    } catch {
+      return message(
+        "No se guardó",
+        "Revisa el espacio disponible en el teléfono.",
+      );
+    }
+    close();
+    render();
+    window.dispatchEvent(new Event("saved"));
+    say(
+      (d.anula ? "Anulado. " : "Guardado. ") + "Tienes " + t.aves + " pollos.",
+    );
+  }
+}
+function processText(s) {
+  const { d, error, consulta, undo } = interpretar(s, t);
+  if (undo) {
+    let r = t.list[0];
+    return r
+      ? confirmar({ anula: r.id }, describe(r.datos))
+      : message("Sin anotaciones", "No hay nada que anular.");
+  }
+  if (consulta) {
+    let msg = summary();
+    if (/hoy|ayer|semana|mes|gan/.test(consulta))
+      msg = "Por ahora tengo los totales desde el inicio. " + msg;
+    else if (/mur|muert/.test(consulta))
+      msg = "Han muerto " + t.muertos + " pollos.";
+    else if (/comida|alimento/.test(consulta))
+      msg = "Gastaste " + money(t.comida) + " en alimento.";
+    else if (/gast|invert/.test(consulta))
+      msg = "Gastaste " + money(t.gastos) + " en total.";
+    else if (/vend|venta/.test(consulta))
+      msg =
+        "Vendiste " +
+        t.vendidos +
+        " pollos por " +
+        money(t.ventas) +
+        " en total.";
+    else if (/poll|aves/.test(consulta))
+      msg = "Tienes " + t.aves + " pollos vivos.";
+    return message("Tus cuentas", msg);
+  }
+  if (error) return fallback(error, s);
+  if (d.tipo === "gasto") d.nota = s.slice(0, 120);
+  confirmar(d);
+}
+function fallback(error, s = "") {
+  show(
+    "Vamos de nuevo",
+    "<p>" +
+      esc(error) +
+      "</p>" +
+      (s ? '<p class="hint">' + esc(s) + "</p>" : "") +
+      '<button id="retry" class="yes">@Mic Volver a hablar</button><button id="write">@Pencil Anotar a mano</button>',
+    error,
+  );
+  $("retry").onclick = () => listen();
+  $("write").onclick = () => manual();
+}
+function listen(callback = processText, back) {
+  const Voice = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Voice)
+    return back
+      ? back()
+      : fallback(
+          "Este navegador no reconoce la voz. Prueba con Chrome en Android o anota a mano.",
+        );
+  show(
+    "Te escucho…",
+    "<p>" +
+      (back
+        ? "Di sí o no."
+        : "Por ejemplo, “compré veinte pollitos por veinte mil”.") +
+      '</p><button class="yes" id="finish">Terminé</button><button id="cancel">Cancelar</button>',
+  );
+  const r = (rec = new Voice());
+  r.lang = "es-VE";
+  r.interimResults = false;
+  $("cancel").onclick = back || close;
+  $("finish").onclick = () => r.stop();
+  r.onresult = (e) => {
+    if (rec === r) {
+      rec = null;
+      callback(e.results[0][0].transcript);
+    }
+  };
+  r.onerror = (e) => {
+    if (rec === r) {
+      rec = null;
+      if (back) return back();
+      fallback(
+        e.error === "not-allowed"
+          ? "Permite el micrófono en el navegador."
+          : "No pude escuchar bien. Revisa la conexión y vuelve a hablar.",
+      );
+    }
+  };
+  r.onend = () => {
+    if (rec === r) {
+      rec = null;
+      back ? back() : fallback("No escuché nada. Inténtalo otra vez.");
+    }
+  };
+  try {
+    r.start();
+  } catch {
+    r.onerror({});
+  }
+}
+function manual(tipo = t.comprados ? "venta" : "inicio") {
+  show(
+    "Anotar hoy",
+    '<form id="form"><select aria-label="Tipo" id="tipo">' +
+      Object.entries(labels)
+        .filter(([k]) => k !== "inicio" || !t.comprados)
+        .map(
+          ([k, v]) =>
+            '<option value="' +
+            k +
+            '" ' +
+            (tipo === k ? "selected" : "") +
+            ">" +
+            v +
+            "</option>",
+        )
+        .join("") +
+      '</select><div id="fields"></div><button class="yes">Revisar</button></form><form id="text"><label>O escribe lo que dirías<input id="phrase" maxlength="180" required placeholder="Gasté 500 en malla"></label><button>Interpretar frase</button></form>',
+  );
+  function fields() {
+    tipo = $("tipo").value;
+    const field = (k, label, step = 1, optional = false) =>
+      "<label>" +
+      label +
+      '<input type="number" inputmode="' +
+      (step === 1 ? "numeric" : "decimal") +
+      '" min="' +
+      step +
+      '" step="' +
+      step +
+      '" name="' +
+      k +
+      '" ' +
+      (optional ? "" : "required") +
+      "></label>";
+    $("fields").innerHTML =
+      (["inicio", "compra", "venta", "baja"].includes(tipo)
+        ? field("cantidad", "¿Cuántos pollos?")
+        : "") +
+      (["venta", "alimento"].includes(tipo)
+        ? field("kg", "Kilos en total (opcional)", 0.01, true)
+        : "") +
+      (!["inicio", "baja"].includes(tipo)
+        ? field(
+            "monto",
+            tipo === "venta" ? "Total cobrado" : "Total pagado",
+            0.01,
+          )
+        : "") +
+      '<label>Nota (opcional)<input name="nota" maxlength="120"></label>';
+  }
+  fields();
+  $("tipo").onchange = fields;
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    let d = { tipo };
+    for (const [k, v] of new FormData(e.target))
+      if (v)
+        d[k] = k === "nota" ? v : k === "monto" ? Math.round(+v * 100) : +v;
+    const err = validar(d, t);
+    if (err) return fallback(err);
+    confirmar(d);
+  };
+  $("text").onsubmit = (e) => {
+    e.preventDefault();
+    processText($("phrase").value);
+  };
+}
+$("mic").onclick = () => listen();
+$("manual").onclick = () => manual();
+$("details").onclick = details;
+$("hear").onclick = () => message("Tus cuentas", summary());
+$("help").onclick = () => {
+  const msg =
+    "Toca y habla. Di una sola cosa cada vez. Escucha lo que entendí y toca guardar o cancelar.";
+  show(
+    "Cómo anotar",
+    "<p>" +
+      msg +
+      '</p><p class="hint">Tengo 30 pollos.<br>Compré 20 pollitos por 20 mil.<br>Gasté 8 mil en comida.<br>Vendí 3 pollos por 30 mil.<br>Se murieron dos pollos.<br>¿Cuántos pollos tengo?<br>Deshaz lo último.</p><small>Usa una sola moneda y montos ya pagados. El navegador puede enviar la voz a su servicio de dictado. No guardamos el audio.</small><button id="try" class="yes">@Mic Hablar</button>',
+    msg,
+  );
+  $("try").onclick = () => listen();
+};
+$("settings").onclick = $("status").onclick = () => {
+  show(
+    "Mis datos",
+    "<p>" +
+      esc(status) +
+      "</p>" +
+      (user
+        ? "<p>" +
+          esc(user.email) +
+          '</p><button id="import">Copiar notas locales a mi cuenta</button><button id="logout">Salir de mi cuenta</button>'
+        : '<small>Sin cuenta, si borras los datos del navegador pierdes tus notas. Usa la misma cuenta en tus dispositivos. Al entrar verás el libro de la cuenta y podrás copiar las notas locales.</small><form id="login"><label>Correo<input id="email" type="email" required></label><label>Contraseña<input id="pass" type="password" minlength="8" required></label><button class="yes">Entrar</button><button value="new">Crear cuenta</button></form>') +
+      '<p role="status" id="feedback"></p><button id="download">Descargar respaldo</button>',
+  );
+  $("download").onclick = () => {
+    const a = document.createElement("a");
+    a.download = "mis-pollos.json";
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(rows)], { type: "application/json" }),
+    );
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  if (user) {
+    $("logout").onclick = () => db.auth.signOut({ scope: "local" });
+    $("import").onclick = () => {
+      if (
+        confirm(
+          "¿Agregar las anotaciones locales de este navegador al libro de " +
+            user.email +
+            "?",
+        )
+      ) {
+        importLocal();
+        render();
+        close();
+      }
+    };
+  } else
+    $("login").onsubmit = async (e) => {
+      e.preventDefault();
+      const newUser = e.submitter?.value === "new";
+      const feedback = $("feedback");
+      feedback.textContent = "Conectando…";
+      const { error } = await db.auth[
+        newUser ? "signUp" : "signInWithPassword"
+      ]({ email: $("email").value, password: $("pass").value });
+      feedback.textContent = error
+        ? "No se pudo acceder. Revisa conexión, correo, contraseña y confirmación."
+        : "Confirma tu correo y vuelve aquí para entrar.";
+    };
+};
+start(render).catch(() =>
+  message("No hay acceso al libro", "Revisa el almacenamiento del navegador."),
+);
+
+if (import.meta.env.PROD && "serviceWorker" in navigator)
+  navigator.serviceWorker.register("/sw.js").catch(() => {});

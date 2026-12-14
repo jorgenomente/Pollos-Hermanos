@@ -1,0 +1,345 @@
+@font-face {
+  font-family: Nunito;
+  src: url("@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2");
+}
+@font-face {
+  font-family: Baloo;
+  src: url("@fontsource-variable/baloo-2/files/baloo-2-latin-wght-normal.woff2");
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: auto;
+  width: min(1120px, 92%);
+  background: #fbfaf3;
+  color: #163e33;
+  font:
+    750 20px/1.35 Nunito,
+    sans-serif;
+  padding-bottom: 30px;
+}
+header,
+button,
+.line,
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header {
+  padding: 26px 0;
+}
+header img {
+  width: 50px;
+}
+h1,
+h2,
+strong,
+#mic {
+  font:
+    800 32px/1.1 Baloo,
+    sans-serif;
+  margin: 0;
+}
+h1 {
+  flex: 1;
+}
+h2 {
+  font-size: 27px;
+  margin-bottom: 14px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  min-height: 56px;
+  border-radius: 18px;
+  background: white;
+  border: 2px solid #d5ded4;
+  padding: 10px;
+  width: 100%;
+}
+button {
+  justify-content: center;
+  cursor: pointer;
+  font-weight: 850;
+  transition: transform 0.15s;
+}
+button:active {
+  transform: scale(0.97);
+}
+button:hover {
+  border-color: #397460;
+}
+button:focus-visible {
+  outline: 4px solid #3682d4;
+}
+header button,
+#close {
+  width: 48px;
+  min-height: 48px;
+  border-radius: 50%;
+}
+svg {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+main {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 36px;
+}
+.campo {
+  background: url(/campo.svg) center/100% 100%;
+  border-radius: 30px;
+  position: relative;
+  height: 206px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  padding: 0 7% 24px;
+  font-size: 26px;
+}
+.campo img {
+  position: absolute;
+  height: 80%;
+  right: 10%;
+  bottom: 5%;
+}
+.campo strong {
+  font-size: clamp(66px, 8vw, 94px);
+  line-height: 0.92;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+article,
+.book {
+  padding: 22px;
+  border-radius: 24px;
+  background: white;
+  border: 1px solid #e2e5db;
+}
+article svg {
+  vertical-align: middle;
+  background: #d6f3df;
+  border-radius: 50%;
+  color: #146544;
+  padding: 4px;
+  width: 34px;
+  height: 34px;
+  margin-right: 5px;
+}
+article + article svg {
+  background: #ffe5d8;
+  color: #ae3f1b;
+}
+strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+article strong {
+  margin-top: 10px;
+  font-size: 36px;
+}
+#mic {
+  width: 100%;
+  background: #ffca43;
+  border: 0;
+  border-bottom: 6px solid #dfa32a;
+  border-radius: 26px;
+  min-height: 106px;
+  font-size: 35px;
+  gap: 18px;
+}
+#mic svg,
+.big {
+  height: 48px;
+  width: 48px;
+}
+#hear,
+.yes {
+  background: #176047;
+  border-color: #176047;
+  color: white;
+}
+section > .pair button {
+  min-height: 68px;
+  font-size: 22px;
+}
+.book {
+  align-self: start;
+  padding: 28px;
+}
+.line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 18px;
+}
+.line strong {
+  font-size: 26px;
+}
+#details {
+  margin: 12px 0 24px;
+  background: #edf5ee;
+  border: none;
+  justify-content: space-between;
+  padding: 14px 18px;
+}
+#history {
+  border-top: 1px solid #e5e8dd;
+  text-align: center;
+  padding-top: 16px;
+}
+p {
+  margin: 10px 0 18px;
+}
+small,
+footer button {
+  font-size: 16px;
+  color: #50675b;
+}
+#status {
+  background: none;
+  border: none;
+}
+.row {
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  justify-content: space-between;
+  border-bottom: 1px solid #eee;
+  padding: 14px 0;
+  font-size: 18px;
+}
+.row small {
+  display: block;
+}
+.row span {
+  overflow-wrap: anywhere;
+}
+dialog {
+  width: min(465px, 94%);
+  border: none;
+  border-radius: 26px;
+  color: inherit;
+  padding: 26px;
+  max-height: 92dvh;
+}
+dialog::backdrop {
+  background: #092e27aa;
+}
+#close {
+  float: right;
+  margin: 0 0 10px 8px;
+}
+dialog h2 {
+  min-height: 48px;
+}
+dialog button,
+dialog label,
+dialog input,
+dialog select {
+  display: flex;
+  margin-top: 10px;
+}
+dialog label {
+  display: block;
+}
+dialog p {
+  overflow-wrap: anywhere;
+}
+#history img {
+  width: 76px;
+}
+.yellow {
+  background: #ffca43;
+  border: 0;
+}
+.warn {
+  color: #943619;
+}
+.hint {
+  background: #f8f6ed;
+  border-radius: 16px;
+  padding: 16px;
+}
+@media (max-width: 820px) {
+  body {
+    max-width: 570px;
+  }
+  main {
+    display: block;
+  }
+  header {
+    padding: 15px 0;
+    gap: 6px;
+  }
+  header img {
+    width: 38px;
+  }
+  h1 {
+    font-size: clamp(19px, 6vw, 28px);
+  }
+  header button {
+    min-height: 44px;
+    width: 44px;
+    padding: 6px;
+  }
+  .campo {
+    height: clamp(140px, 41vw, 190px);
+    font-size: 21px;
+    padding-bottom: 18px;
+  }
+  .campo img {
+    right: 6%;
+    height: 76%;
+  }
+  .pair {
+    margin: 12px 0;
+    gap: 10px;
+  }
+  article {
+    padding: 14px 10px;
+    font-size: 17px;
+    border-radius: 20px;
+  }
+  article svg {
+    width: 26px;
+    height: 26px;
+    margin: 0;
+  }
+  article strong {
+    font-size: clamp(22px, 7vw, 32px);
+    margin-top: 6px;
+  }
+  #mic {
+    min-height: 90px;
+    font-size: 30px;
+  }
+  section > .pair button {
+    font-size: 18px;
+    gap: 6px;
+    padding: 6px;
+    min-height: 60px;
+  }
+  .book {
+    padding: 18px;
+  }
+  .line {
+    font-size: 16px;
+  }
+  h2 {
+    font-size: 24px;
+  }
+  dialog {
+    padding: 20px;
+  }
+}
