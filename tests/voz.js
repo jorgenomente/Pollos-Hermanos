@@ -75,7 +75,7 @@ try {
     assert.match(await p.innerText("#body"), /Habla ahora/);
   }
   await start();
-  await p.evaluate(() => window.engine.onend());
+  await p.click("#finish");
   await p.waitForSelector("#dictated");
   await p.screenshot({ path: "/tmp/ph-dictado.png" });
   await p.fill("#dictated", "42");
@@ -87,8 +87,7 @@ try {
   await p.evaluate(() => window.engine.emit("tengo 42 pollos", false));
   assert.equal(await p.inputValue("#live"), "tengo 42 pollos");
   await p.click("#finish");
-  assert.equal(await p.inputValue("#dictated"), "tengo 42 pollos");
-  await p.click("#dictation button");
+  await p.waitForSelector(".question");
   await p.click("#prev");
   await start();
   await p.evaluate(() => window.engine.onerror({ error: "not-allowed" }));
@@ -99,13 +98,15 @@ try {
     window.engine.emit("cuarenta", false);
     window.engine.emit("cuarenta y dos", true);
   });
+  await p.click("#finish");
   await p.click("#prev");
   await start();
   await p.evaluate(() => {
     window.rapid = true;
     window.engine.emit("42 tengo 42 pollos", true);
   });
-  await p.evaluate(() => window.engine.onend());
+  await p.click("#finish");
+  await p.waitForSelector(".question");
   async function voice(button, text, late = false) {
     const previous = await p.evaluate(() => window.turns);
     await p.click(button);
@@ -124,6 +125,7 @@ try {
       { text, late },
     );
     assert.equal(await p.inputValue("#live"), text);
+    await p.click("#finish");
     await p.waitForSelector("#live", { state: "hidden" });
   }
   await voice("#answer", "cinco mil bolívares", true);
@@ -143,7 +145,22 @@ try {
   await p.waitForSelector(".row");
   assert.equal(await p.innerText("#aves"), "42");
   assert.equal(await p.innerText("#gastos"), "13.000 VES");
-  await voice("#mic", "vendí dos pollos por mil");
+  const before = await p.evaluate(() => window.turns);
+  await p.click("#mic");
+  await p.waitForFunction((n) => window.turns > n, before);
+  await p.evaluate(() => {
+    window.engine.emit("vendí dos pollos", true);
+    window.engine.onend();
+  });
+  await p.waitForFunction((n) => window.turns > n + 1, before);
+  await p.evaluate(() => window.engine.onstart());
+  await p.waitForTimeout(2000);
+  assert.equal(await p.inputValue("#live"), "vendí dos pollos");
+  await p.evaluate(() => window.engine.emit("por mil", true));
+  await p.waitForTimeout(1200);
+  assert.equal(await p.inputValue("#live"), "vendí dos pollos por mil");
+  assert.equal(await p.innerText("#aves"), "42");
+  await p.click("#finish");
   await p.click("#yes");
   assert.equal(await p.innerText("#aves"), "40");
   await voice("#mic", "cuántos pollos tengo");

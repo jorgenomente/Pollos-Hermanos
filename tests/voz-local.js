@@ -79,7 +79,16 @@ try {
       src.connect(dst);
       await ctx.resume();
       src.start(ctx.currentTime + 0.35);
-      src.onended = () => ctx.close();
+      if (window.secondClip) {
+        const second = ctx.createBufferSource();
+        second.buffer = await ctx.decodeAudioData(
+          Uint8Array.from(atob(window.secondClip), (c) => c.charCodeAt(0))
+            .buffer,
+        );
+        second.connect(dst);
+        second.start(ctx.currentTime + src.buffer.duration + 4);
+        second.onended = () => ctx.close();
+      } else src.onended = () => ctx.close();
       return dst.stream;
     };
     Object.defineProperty(navigator, "mediaDevices", {
@@ -125,6 +134,14 @@ try {
     await p.click("#answer");
     await p.waitForSelector("#live");
     assert(!(await p.isVisible("#useLocal")));
+    await p.waitForFunction(
+      () => document.querySelector("#live")?.value,
+      null,
+      { timeout: 20000 },
+    );
+    await p.waitForTimeout(i === 0 ? 16000 : 2600);
+    assert(await p.isVisible("#live"));
+    await p.click("#finish");
     await p.waitForSelector("#live", { state: "hidden", timeout: 26000 });
     console.log(file, await p.innerText("#body"));
     if (await p.isVisible("#dictated")) {
@@ -142,10 +159,37 @@ try {
   ])
     assert(review.includes(phrase), review);
   await p.click('[data-step="1"]');
-  await p.evaluate(() => (window.silence = true));
+  await p.evaluate(
+    ([first, second]) => {
+      window.audio = first;
+      window.secondClip = second;
+    },
+    ["ph42", "ph5000"].map((file) =>
+      fs.readFileSync("/tmp/" + file + ".wav").toString("base64"),
+    ),
+  );
   await p.click("#answer");
-  await p.waitForSelector("#dictated", { timeout: 18000 });
-  assert.match(await p.innerText("#body"), /No entró suficiente sonido/);
+  await p.waitForFunction(
+    () => /cuarenta.*cinco mil/.test(document.querySelector("#live")?.value),
+    null,
+    { timeout: 22000 },
+  );
+  console.log(
+    "Dos audios con cuatro segundos de pausa",
+    await p.inputValue("#live"),
+  );
+  await p.click("#close");
+  await p.evaluate(() => {
+    window.secondClip = null;
+    window.silence = true;
+  });
+  await p.click("#answer");
+  await p.waitForSelector("#voiceIcon.listening");
+  await p.waitForTimeout(10000);
+  assert.equal(await p.inputValue("#live"), "");
+  assert(await p.isDisabled("#finish"));
+  await p.click("#close");
+  assert.match(await p.innerText("#body"), /pagaste/);
   console.log(
     "OK preparación inicial, recarga, silencio y cinco respuestas",
     downloads,

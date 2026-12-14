@@ -41,9 +41,11 @@ try {
   async function voz(frase, action = "yes") {
     await page.evaluate((f) => (window.frase = f), frase);
     await page.click("#mic");
+    await page.click("#finish");
+    await page.waitForSelector("#yes");
     if (action === "cancel")
       assert.match(await page.evaluate(() => window.said), /20000 bolívares/);
-    await page.click("#" + action);
+    await page.click(action === "cancel" ? "#close" : "#" + action);
   }
   await voz("compré 20 pollitos por veinte mil", "cancel");
   assert.equal(await page.innerText("#aves"), String(initial));

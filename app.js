@@ -534,7 +534,7 @@ function listen(callback = processText, back, prompt) {
     icon.hidden = true;
     field.id = "dictated";
     done.disabled = !field.value.trim();
-    done.textContent = "Continuar";
+    done.textContent = "Terminé";
     done.onclick = null;
     done.type = "submit";
   }
@@ -609,116 +609,124 @@ function listen(callback = processText, back, prompt) {
     return;
   }
   if (!Voice) return recover("unavailable");
-  let r;
-  try {
-    r = new Voice();
-  } catch {
-    return recover("start");
-  }
-  r.lang = recognitionLanguage;
-  r.interimResults = true;
-  r.continuous = false;
-  let partial = "",
-    finalText = "",
-    problem = "",
-    ready = false,
+  // Un turno puede incluir varias sesiones si el navegador corta al hacer pausa.
+  let r, startTimer, deadline, settle;
+  let prefix = "",
+    stopping = false,
     ended = false,
-    started = false,
-    stopping = false;
-  let startTimer, deadline, settle;
-  // Los eventos de una escucha anterior pueden llegar después de cambiar de pregunta.
-  const turn = { abort: () => release(true) };
+    started = false;
+  const turn = { abort: release };
   rec = turn;
-  function release(abort) {
+  function release() {
     clearTimeout(startTimer);
     clearTimeout(deadline);
     clearTimeout(settle);
     if (rec === turn) rec = null;
-    if (abort && started && !ended) {
+    if (started && !ended) {
       try {
         r.abort();
       } catch {}
     }
   }
+  function fail(code) {
+    release();
+    recover(code, field.value);
+  }
   function deliver() {
-    if (rec !== turn) return;
-    release(!ended);
-    if (finalText) callback(finalText);
-    else recover(problem || (ready ? "empty" : "early"), partial);
+    if (rec !== turn || !stopping) return;
+    const text = field.value.trim();
+    release();
+    if (text) callback(text);
+    else recover("empty");
   }
-  function after(ms) {
+  function after(ms, action) {
     clearTimeout(settle);
-    settle = setTimeout(deliver, ms);
+    settle = setTimeout(() => {
+      if (rec === turn) action();
+    }, ms);
   }
-  function finish() {
-    if (rec !== turn || stopping || ended) return;
+  done.onclick = () => {
+    if (rec !== turn || stopping) return;
     stopping = true;
-    $("finish").disabled = true;
+    done.disabled = true;
     state("Un momento…", false);
-    // stop permite recibir la última frase. abort solo cancela o libera un turno bloqueado.
-    after(1500);
+    clearTimeout(deadline);
+    if (ended || !started) return after(180, deliver);
+    after(1500, deliver);
     try {
       r.stop();
     } catch {
-      after(450);
+      after(450, deliver);
     }
-  }
-  function listening() {
-    if (rec !== turn || ready || ended || stopping) return;
-    ready = true;
-    state("Habla ahora", true);
-    $("finish").disabled = false;
-  }
-  r.onstart = listening;
-  r.onaudiostart = listening;
-  done.onclick = finish;
-  r.onresult = (e) => {
-    if (rec !== turn) return;
-    listening();
-    const parts = Array.from(e.results);
-    const text = parts
-      .map((x) => x[0]?.transcript?.trim())
-      .filter(Boolean)
-      .join(" ");
-    if (!text) return;
-    partial = text;
-    draft(text);
-    if (parts.every((x) => x.isFinal !== false)) {
-      finalText = text;
-      if (ended) after(160);
-      else if (!stopping) after(900);
-    }
-  };
-  r.onerror = (e) => {
-    if (rec !== turn) return;
-    problem = e.error;
-    after(350);
-  };
-  r.onnomatch = () => r.onerror({ error: "empty" });
-  r.onend = () => {
-    if (rec !== turn) return;
-    ended = true;
-    state("Un momento…", false);
-    clearTimeout(deadline);
-    // Algunos navegadores terminan antes de entregar la transcripción.
-    after(finalText ? 180 : 420);
   };
   function begin() {
-    if (rec !== turn) return;
-    started = true;
+    if (rec !== turn || stopping) return;
+    prefix = field.value.trim();
+    started = ended = false;
+    let ready = false,
+      problem = "";
+    try {
+      r = new Voice();
+    } catch {
+      return fail("start");
+    }
+    const session = r;
+    const current = () => rec === turn && session === r;
+    r.lang = recognitionLanguage;
+    r.interimResults = true;
+    r.continuous = true;
+    function listening() {
+      if (!current() || ready || ended || stopping) return;
+      ready = true;
+      clearTimeout(deadline);
+      state("Habla ahora", true);
+      done.disabled = false;
+    }
+    r.onstart = listening;
+    r.onaudiostart = listening;
+    r.onresult = (e) => {
+      if (!current()) return;
+      listening();
+      // Los resultados continuos ya incluyen los segmentos finales de esta sesión.
+      const text = Array.from(e.results, (x) => x[0]?.transcript?.trim())
+        .filter(Boolean)
+        .join(" ");
+      if (text) draft([prefix, text].filter(Boolean).join(" "));
+    };
+    function pause() {
+      if (stopping) return deliver();
+      if (problem && problem !== "no-speech") return fail(problem);
+      if (!ready && !field.value) return fail(problem || "early");
+      if (!ended) {
+        ended = true;
+        try {
+          session.abort();
+        } catch {}
+      }
+      begin();
+    }
+    r.onerror = (e) => {
+      if (!current()) return;
+      problem = e.error;
+      after(350, pause);
+    };
+    r.onnomatch = () => r.onerror({ error: "no-speech" });
+    r.onend = () => {
+      if (!current() || ended) return;
+      ended = true;
+      clearTimeout(deadline);
+      state(stopping ? "Un momento…" : "Reanudando…", false);
+      // Acepta resultados tardíos sin avanzar ni descartar la frase ya visible.
+      after(stopping ? 180 : 420, pause);
+    };
     deadline = setTimeout(() => {
-      if (rec !== turn) return;
-      if (!ready) {
-        problem = "start";
-        deliver();
-      } else finish();
+      if (current() && !ready) fail("start");
     }, 18000);
     try {
+      started = true;
       r.start();
     } catch {
-      problem = "start";
-      release(false);
-      recover(problem);
+      fail("start");
     }
   }
   // Permite que se apague la lectura de la pregunta antes de abrir el micrófono.

@@ -42,7 +42,6 @@ export function capturar(loading, { estado, nivel, texto, terminado, error }) {
     closed = false,
     ending = false,
     timer,
-    quiet,
     heard = false;
   let pending = 0,
     words = [],
@@ -51,7 +50,6 @@ export function capturar(loading, { estado, nivel, texto, terminado, error }) {
     finalizing = false;
   function silence() {
     clearTimeout(timer);
-    clearTimeout(quiet);
     stream?.getTracks().forEach((t) => t.stop());
     node?.disconnect();
     if (node) node.port.onmessage = null;
@@ -119,12 +117,6 @@ export function capturar(loading, { estado, nivel, texto, terminado, error }) {
       if (!heard && audible > 0.09) {
         heard = true;
         estado("Hay sonido");
-        clearTimeout(timer);
-        timer = setTimeout(finish, 15000);
-      }
-      if (heard) {
-        clearTimeout(quiet);
-        quiet = setTimeout(finish, 1600);
       }
     }
     pending++;
@@ -171,7 +163,7 @@ export function capturar(loading, { estado, nivel, texto, terminado, error }) {
       ctx.createMediaStreamSource(input).connect(node);
       node.connect(ctx.destination);
       estado("Habla ahora");
-      timeout(9000, "silence");
+      clearTimeout(timer);
     } catch (e) {
       fail(e.name === "NotAllowedError" ? "not-allowed" : "audio-capture");
     }
